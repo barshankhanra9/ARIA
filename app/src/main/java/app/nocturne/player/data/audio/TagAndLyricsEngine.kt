@@ -681,7 +681,326 @@ object TagAndLyricsEngine {
         }
     }
 
-    private fun buildId3v23Tag(payload: EditableTagPayload): ByteArray {
+    fun embedMetadataTagsIntoLocalFile(
+        audioFile: File,
+        mimeType: String,
+        payload: EditableTagPayload
+    ): Boolean {
+        if (!audioFile.exists() || audioFile.length() <= 16L) return false
+        val nameLower = audioFile.name.lowercase()
+        val mimeLower = mimeType.lowercase()
+        val header = ByteArray(12)
+        val readHead = runCatching {
+            FileInputStream(audioFile).use { it.read(header) }
+        }.getOrDefault(0)
+
+        val isMp3 = nameLower.endsWith(".mp3") || "mpeg" in mimeLower || "mp3" in mimeLower ||
+            (readHead >= 3 && header[0] == 'I'.code.toByte() && header[1] == 'D'.code.toByte() && header[2] == '3'.code.toByte())
+        if (isMp3) {
+            return writeMp3TagsToLocalFile(audioFile, payload)
+        }
+
+        val hasFtyp = readHead >= 8 &&
+            header[4] == 'f'.code.toByte() &&
+            header[5] == 't'.code.toByte() &&
+            header[6] == 'y'.code.toByte() &&
+            header[7] == 'p'.code.toByte()
+        val isMp4 = hasFtyp || nameLower.endsWith(".m4a") || nameLower.endsWith(".mp4") ||
+            "mp4" in mimeLower || "m4a" in mimeLower || "aac" in mimeLower
+        if (isMp4) {
+            return writeMp4TagsToLocalFile(audioFile, payload)
+        }
+        return false
+    }
+
+    private fun writeMp3TagsToLocalFile(audioFile: File, payload: EditableTagPayload): Boolean {
+        val newTagBytes = buildId3v23Tag(payload)
+        val tempOut = File(audioFile.parentFile, "${audioFile.name}.tagged.tmp")
+        return try {
+            FileInputStream(audioFile).use { input ->
+                val header = ByteArray(10)
+                val headRead = input.read(header)
+                val hasId3 = headRead == 10 &&
+                    header[0] == 'I'.code.toByte() &&
+                    header[1] == 'D'.code.toByte() &&
+                    header[2] == '3'.code.toByte()
+                val skipExistingTag = if (hasId3) syncSafeToInt(header, 6) else 0
+
+                FileOutputStream(tempOut).use { out ->
+                    out.write(newTagBytes)
+                    if (hasId3) {
+                        var remaining = skipExistingTag.toLong()
+                        val discard = ByteArray(8192)
+                        while (remaining > 0L) {
+                            val r = input.read(discard, 0, minOf(discard.size.toLong(), remaining).toInt())
+                            if (r <= 0) break
+                            remaining -= r
+                        }
+                    } else if (headRead > 0) {
+                        out.write(header, 0, headRead)
+                    }
+                    input.copyTo(out, 16384)
+                    out.flush()
+                }
+            }
+            if (tempOut.length() <= newTagBytes.size) {
+                runCatching { tempOut.delete() }
+                return false
+            }
+            if (!tempOut.renameTo(audioFile)) {
+                tempOut.copyTo(audioFile, overwrite = true)
+                tempOut.delete()
+            }
+            true
+        } catch (_: Throwable) {
+            runCatching { tempOut.delete() }
+            false
+        }
+    }
+
+    private fun writeMp4TagsToLocalFile(audioFile: File, payload: EditableTagPayload): Boolean {
+        if (audioFile.length() > 96L * 1024L * 1024L) return false
+        val original = runCatching { audioFile.readBytes() }.getOrNull() ?: return false
+        val updated = embedMp4IlstTags(original, payload) ?: return false
+        val tempOut = File(audioFile.parentFile, "${audioFile.name}.mp4tag.tmp")
+        return try {
+            FileOutputStream(tempOut).use { out ->
+                out.write(updated)
+                out.flush()
+            }
+            if (!tempOut.renameTo(audioFile)) {
+                tempOut.copyTo(audioFile, overwrite = true)
+                tempOut.delete()
+            }
+            true
+        } catch (_: Throwable) {
+            runCatching { tempOut.delete() }
+            false
+        }
+    }
+
+    internal fun embedMp4IlstTags(data: ByteArray, payload: EditableTagPayload): ByteArray? {
+        data class BoxSpan(val type: String, val start: Int, val headerSize: Int, val size: Long)
+
+        fun readBoxAt(bytes: ByteArray, offset: Int, limit: Int): BoxSpan? {
+            if (offset + 8 > limit) return null
+            val rawSize = ByteBuffer.wrap(bytes, offset, 4).int.toLong() and 0xFFFFFFFFL
+            val type = String(bytes, offset + 4, 4, StandardCharsets.ISO_8859_1)
+            val (actualSize, headerSize) = when (rawSize) {
+                0L -> (limit - offset).toLong() to 8
+                1L -> {
+                    if (offset + 16 > limit) return null
+                    ByteBuffer.wrap(bytes, offset + 8, 8).long to 16
+                }
+                else -> rawSize to 8
+            }
+            if (actualSize < headerSize || offset + actualSize > limit) return null
+            return BoxSpan(type = type, start = offset, headerSize = headerSize, size = actualSize)
+        }
+
+        var pos = 0
+        var moovBox: BoxSpan? = null
+        var firstMdatOffset: Int? = null
+        while (pos < data.size) {
+            val box = readBoxAt(data, pos, data.size) ?: break
+            if (box.type == "moov" && moovBox == null) moovBox = box
+            if (box.type == "mdat" && firstMdatOffset == null) firstMdatOffset = box.start
+            val next = pos + box.size.toInt()
+            if (next <= pos) break
+            pos = next
+        }
+        val moov = moovBox ?: return null
+        val ilstChildren = ByteArrayOutputStream()
+
+        fun writeIlstTextAtom(fourCc: String, value: String) {
+            if (value.isBlank()) return
+            val textBytes = value.toByteArray(StandardCharsets.UTF_8)
+            val dataAtomSize = 16 + textBytes.size
+            val totalAtomSize = 8 + dataAtomSize
+            ilstChildren.write(intToBigEndian(totalAtomSize))
+            ilstChildren.write(fourCc.toByteArray(StandardCharsets.ISO_8859_1))
+            ilstChildren.write(intToBigEndian(dataAtomSize))
+            ilstChildren.write("data".toByteArray(StandardCharsets.ISO_8859_1))
+            ilstChildren.write(intToBigEndian(1)) // UTF-8 text type
+            ilstChildren.write(intToBigEndian(0)) // locale
+            ilstChildren.write(textBytes)
+        }
+
+        writeIlstTextAtom("\u00A9nam", payload.title)
+        writeIlstTextAtom("\u00A9ART", payload.artist)
+        writeIlstTextAtom("\u00A9alb", payload.album)
+        writeIlstTextAtom("aART", payload.albumArtist.ifBlank { payload.artist })
+        writeIlstTextAtom("\u00A9gen", payload.genre)
+        writeIlstTextAtom("\u00A9wrt", payload.composer)
+        if (payload.year > 0) writeIlstTextAtom("\u00A9day", payload.year.toString())
+        writeIlstTextAtom("\u00A9lyr", payload.lyrics)
+
+        val art = payload.artworkBytes
+        if (art != null && art.isNotEmpty()) {
+            val isPng = art.size >= 4 &&
+                art[0] == 0x89.toByte() &&
+                art[1] == 'P'.code.toByte() &&
+                art[2] == 'N'.code.toByte() &&
+                art[3] == 'G'.code.toByte()
+            val dataType = if (isPng) 14 else 13
+            val dataAtomSize = 16 + art.size
+            val totalAtomSize = 8 + dataAtomSize
+            ilstChildren.write(intToBigEndian(totalAtomSize))
+            ilstChildren.write("covr".toByteArray(StandardCharsets.ISO_8859_1))
+            ilstChildren.write(intToBigEndian(dataAtomSize))
+            ilstChildren.write("data".toByteArray(StandardCharsets.ISO_8859_1))
+            ilstChildren.write(intToBigEndian(dataType))
+            ilstChildren.write(intToBigEndian(0))
+            ilstChildren.write(art)
+        }
+
+        val ilstBody = ilstChildren.toByteArray()
+        if (ilstBody.isEmpty()) return null
+
+        val ilstBox = ByteArrayOutputStream().apply {
+            write(intToBigEndian(8 + ilstBody.size))
+            write("ilst".toByteArray(StandardCharsets.ISO_8859_1))
+            write(ilstBody)
+        }.toByteArray()
+
+        // Standard MP4 iTunes hdlr box (33 bytes)
+        val hdlrBox = ByteArrayOutputStream().apply {
+            write(intToBigEndian(33))
+            write("hdlr".toByteArray(StandardCharsets.ISO_8859_1))
+            write(intToBigEndian(0)) // version + flags
+            write(intToBigEndian(0)) // pre_defined
+            write("mdir".toByteArray(StandardCharsets.ISO_8859_1))
+            write("appl".toByteArray(StandardCharsets.ISO_8859_1))
+            write(intToBigEndian(0))
+            write(intToBigEndian(0))
+            write(0) // null-terminated empty name
+        }.toByteArray()
+
+        val metaBox = ByteArrayOutputStream().apply {
+            val totalMetaSize = 12 + hdlrBox.size + ilstBox.size
+            write(intToBigEndian(totalMetaSize))
+            write("meta".toByteArray(StandardCharsets.ISO_8859_1))
+            write(intToBigEndian(0)) // FullBox version + flags
+            write(hdlrBox)
+            write(ilstBox)
+        }.toByteArray()
+
+        // Preserve any non-meta children inside existing udta if present
+        val moovStart = moov.start
+        val moovEnd = moovStart + moov.size.toInt()
+        val moovChildrenOut = ByteArrayOutputStream()
+        val nonMetaUdtaChildren = ByteArrayOutputStream()
+        var childPos = moovStart + moov.headerSize
+        while (childPos < moovEnd) {
+            val child = readBoxAt(data, childPos, moovEnd) ?: break
+            if (child.type == "udta") {
+                val uEnd = child.start + child.size.toInt()
+                var uPos = child.start + child.headerSize
+                while (uPos < uEnd) {
+                    val uChild = readBoxAt(data, uPos, uEnd) ?: break
+                    if (uChild.type != "meta") {
+                        nonMetaUdtaChildren.write(data, uChild.start, uChild.size.toInt())
+                    }
+                    val uNext = uPos + uChild.size.toInt()
+                    if (uNext <= uPos) break
+                    uPos = uNext
+                }
+            } else {
+                moovChildrenOut.write(data, child.start, child.size.toInt())
+            }
+            val next = childPos + child.size.toInt()
+            if (next <= childPos) break
+            childPos = next
+        }
+
+        val udtaPayload = ByteArrayOutputStream().apply {
+            write(nonMetaUdtaChildren.toByteArray())
+            write(metaBox)
+        }.toByteArray()
+        val udtaBox = ByteArrayOutputStream().apply {
+            write(intToBigEndian(8 + udtaPayload.size))
+            write("udta".toByteArray(StandardCharsets.ISO_8859_1))
+            write(udtaPayload)
+        }.toByteArray()
+
+        moovChildrenOut.write(udtaBox)
+        val moovPayload = moovChildrenOut.toByteArray()
+        val newMoov = ByteArrayOutputStream(8 + moovPayload.size).apply {
+            write(intToBigEndian(8 + moovPayload.size))
+            write("moov".toByteArray(StandardCharsets.ISO_8859_1))
+            write(moovPayload)
+        }.toByteArray()
+
+        val delta = newMoov.size - moov.size.toInt()
+        if (delta != 0 && firstMdatOffset != null && moovStart < firstMdatOffset) {
+            shiftChunkOffsetsInsideMoov(newMoov, delta.toLong())
+        }
+
+        val out = ByteArrayOutputStream(data.size + delta)
+        out.write(data, 0, moovStart)
+        out.write(newMoov)
+        if (moovEnd < data.size) {
+            out.write(data, moovEnd, data.size - moovEnd)
+        }
+        return out.toByteArray()
+    }
+
+    private fun shiftChunkOffsetsInsideMoov(moovBytes: ByteArray, delta: Long) {
+        val containers = setOf("moov", "trak", "mdia", "minf", "stbl")
+        fun walk(start: Int, end: Int) {
+            var pos = start
+            while (pos + 8 <= end) {
+                val rawSize = ByteBuffer.wrap(moovBytes, pos, 4).int.toLong() and 0xFFFFFFFFL
+                val type = String(moovBytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+                val (size, headerSize) = when (rawSize) {
+                    0L -> (end - pos).toLong() to 8
+                    1L -> {
+                        if (pos + 16 > end) return
+                        ByteBuffer.wrap(moovBytes, pos + 8, 8).long to 16
+                    }
+                    else -> rawSize to 8
+                }
+                if (size < headerSize || pos + size > end) return
+                val boxEnd = pos + size.toInt()
+                when (type) {
+                    in containers -> walk(pos + headerSize, boxEnd)
+                    "stco" -> {
+                        if (pos + headerSize + 8 <= boxEnd) {
+                            val count = ByteBuffer.wrap(moovBytes, pos + headerSize + 4, 4).int
+                            var entryOffset = pos + headerSize + 8
+                            var i = 0
+                            while (i < count && entryOffset + 4 <= boxEnd) {
+                                val oldOff = ByteBuffer.wrap(moovBytes, entryOffset, 4).int.toLong() and 0xFFFFFFFFL
+                                val newOff = (oldOff + delta).coerceAtLeast(0L).toInt()
+                                ByteBuffer.wrap(moovBytes, entryOffset, 4).putInt(newOff)
+                                entryOffset += 4
+                                i++
+                            }
+                        }
+                    }
+                    "co64" -> {
+                        if (pos + headerSize + 8 <= boxEnd) {
+                            val count = ByteBuffer.wrap(moovBytes, pos + headerSize + 4, 4).int
+                            var entryOffset = pos + headerSize + 8
+                            var i = 0
+                            while (i < count && entryOffset + 8 <= boxEnd) {
+                                val oldOff = ByteBuffer.wrap(moovBytes, entryOffset, 8).long
+                                val newOff = (oldOff + delta).coerceAtLeast(0L)
+                                ByteBuffer.wrap(moovBytes, entryOffset, 8).putLong(newOff)
+                                entryOffset += 8
+                                i++
+                            }
+                        }
+                    }
+                }
+                if (boxEnd <= pos) return
+                pos = boxEnd
+            }
+        }
+        walk(8, moovBytes.size)
+    }
+
+    internal fun buildId3v23Tag(payload: EditableTagPayload): ByteArray {
         val frames = ByteArrayOutputStream()
         fun writeTextFrame(id: String, value: String) {
             if (value.isBlank()) return
@@ -706,7 +1025,7 @@ object TagAndLyricsEngine {
         writeTextFrame("TCOM", payload.composer)
 
         if (payload.lyrics.isNotBlank()) {
-            val desc = ByteArray(2) // empty UTF-16 descriptor + BOM? Use UTF-16 null terminator 0x00 0x00
+            val desc = ByteArray(2) // empty UTF-16 null terminator 0x00 0x00
             val textBytes = payload.lyrics.toByteArray(StandardCharsets.UTF_16)
             val size = 1 + 3 + desc.size + textBytes.size
             frames.write("USLT".toByteArray(StandardCharsets.ISO_8859_1))
@@ -720,7 +1039,13 @@ object TagAndLyricsEngine {
         }
 
         if (payload.artworkBytes != null && payload.artworkBytes.isNotEmpty()) {
-            val mime = "image/jpeg".toByteArray(StandardCharsets.ISO_8859_1)
+            val isPng = payload.artworkBytes.size >= 4 &&
+                payload.artworkBytes[0] == 0x89.toByte() &&
+                payload.artworkBytes[1] == 'P'.code.toByte() &&
+                payload.artworkBytes[2] == 'N'.code.toByte() &&
+                payload.artworkBytes[3] == 'G'.code.toByte()
+            val mimeStr = if (isPng) "image/png" else "image/jpeg"
+            val mime = mimeStr.toByteArray(StandardCharsets.ISO_8859_1)
             val size = 1 + mime.size + 1 + 1 + 1 + payload.artworkBytes.size
             frames.write("APIC".toByteArray(StandardCharsets.ISO_8859_1))
             frames.write(intToBigEndian(size))

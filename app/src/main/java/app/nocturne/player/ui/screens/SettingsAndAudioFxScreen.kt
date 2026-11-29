@@ -76,6 +76,7 @@ import app.nocturne.player.data.model.AnimationIntensity
 import app.nocturne.player.data.model.ArtworkShape
 import app.nocturne.player.data.model.ArtworkTapAction
 import app.nocturne.player.data.model.AudioEngineTelemetry
+import app.nocturne.player.data.model.DownloadQuality
 import app.nocturne.player.data.model.PaperAccent
 import app.nocturne.player.data.model.RemoteConfigStatus
 import app.nocturne.player.data.model.RemoteProvidersConfig
@@ -556,9 +557,9 @@ fun SettingsScreen(
             }
         }
 
-        // 5b. AUDIO STREAMING QUALITY (Wi-Fi & Mobile Data)
+        // 5b. AUDIO STREAMING & DOWNLOAD QUALITY
         item {
-            SettingsCategoryCard(title = "Streaming Quality", icon = Icons.Rounded.GraphicEq) {
+            SettingsCategoryCard(title = "Streaming & Download Quality", icon = Icons.Rounded.GraphicEq) {
                 Text(
                     text = "Applied to JioSaavn (96 / 160 / 320 kbps) and YouTube / Piped streams based on your active network connection.",
                     style = MaterialTheme.typography.bodySmall,
@@ -594,6 +595,36 @@ fun SettingsScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                PaperDivider()
+                Spacer(Modifier.height(12.dp))
+                Text("OFFLINE DOWNLOAD QUALITY", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Downloads save tagged audio files to Music/ARIA for file managers and local players.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DownloadQuality.entries.forEach { q ->
+                        PaperFilterChip(
+                            label = q.shortLabel,
+                            selected = settings.downloadQuality == q,
+                            onClick = { onUpdateSettings { it.copy(downloadQuality = q) } },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("download_quality_${q.name}")
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${settings.downloadQuality.label} · ${settings.downloadQuality.description}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.inkSecondary,
+                    modifier = Modifier.testTag("download_quality_summary")
+                )
             }
         }
 

@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -36,6 +39,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Stream
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,9 +68,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nocturne.player.data.db.DownloadedTrackEntity
 import app.nocturne.player.data.model.ArtworkShape
+import app.nocturne.player.data.model.DownloadQuality
 import app.nocturne.player.data.model.OnlinePlaylist
 import app.nocturne.player.data.model.OnlineTrack
 import app.nocturne.player.data.model.PlaybackMode
+import app.nocturne.player.data.model.StreamingQuality
+import app.nocturne.player.data.online.StreamQualitySelector
 import app.nocturne.player.ui.theme.AriaPaperTheme
 
 @Composable
@@ -550,5 +558,171 @@ private fun OnlineDetailRow(label: String, value: String) {
     Column {
         Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = palette.accent)
         Text(value, style = MaterialTheme.typography.bodySmall, color = palette.inkPrimary)
+    }
+}
+
+@Composable
+fun DownloadQualityBottomSheet(
+    title: String,
+    subtitle: String,
+    totalDurationMs: Long,
+    trackCount: Int = 1,
+    onDismiss: () -> Unit,
+    onConfirmDownload: (quality: StreamingQuality, saveAsDefault: Boolean) -> Unit
+) {
+    val palette = AriaPaperTheme.palette
+    val options = remember {
+        listOf(
+            DownloadQuality.LOW_96,
+            DownloadQuality.MEDIUM_160,
+            DownloadQuality.HIGH_320
+        )
+    }
+    var selectedOption by remember { mutableStateOf(DownloadQuality.HIGH_320) }
+    var rememberChoice by remember { mutableStateOf(false) }
+
+    PaperModalSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .testTag("download_quality_bottom_sheet"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "SAVE TO MUSIC / ARIA",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.accent
+            )
+            Text(
+                text = title.ifBlank { "Offline Download" },
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val metaSubtitle = if (trackCount > 1) {
+                "$subtitle · $trackCount tracks"
+            } else {
+                subtitle
+            }
+            if (metaSubtitle.isNotBlank()) {
+                Text(
+                    text = metaSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            PaperDivider()
+            Text(
+                text = "SELECT DOWNLOAD BITRATE",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.accent
+            )
+
+            options.forEach { option ->
+                val streamingQuality = option.streamingQuality ?: StreamingQuality.HIGH_320
+                val estBytes = remember(totalDurationMs, trackCount, streamingQuality) {
+                    StreamQualitySelector.estimateDownloadBytes(
+                        durationMs = totalDurationMs,
+                        quality = streamingQuality,
+                        trackCount = trackCount
+                    )
+                }
+                val estSizeLabel = remember(estBytes) {
+                    StreamQualitySelector.formatEstimatedSize(estBytes)
+                }
+                val isSelected = selectedOption == option
+
+                PaperCard(
+                    containerColor = palette.paperElevated,
+                    elevation = if (isSelected) 2.dp else 1.dp,
+                    selected = isSelected,
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = { selectedOption = option },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .sizeIn(minHeight = 56.dp)
+                        .testTag("download_quality_option_${option.name}")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isSelected) palette.accent else palette.inkPrimary
+                            )
+                            Text(
+                                text = option.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        InkStampTag(
+                            text = estSizeLabel,
+                            accented = isSelected
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { rememberChoice = !rememberChoice }
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .testTag("download_quality_remember_row"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = rememberChoice,
+                    onCheckedChange = { rememberChoice = it },
+                    colors = CheckboxDefaults.colors(checkedColor = palette.accent)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Always use ${selectedOption.shortLabel} for downloads",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkPrimary
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TactilePaperButton(
+                    text = "Cancel",
+                    filled = false,
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("download_quality_cancel_btn")
+                )
+                TactilePaperButton(
+                    text = "Download",
+                    icon = Icons.Rounded.Download,
+                    onClick = {
+                        val chosen = selectedOption.streamingQuality ?: StreamingQuality.HIGH_320
+                        onConfirmDownload(chosen, rememberChoice)
+                    },
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .testTag("download_quality_confirm_btn")
+                )
+            }
+        }
     }
 }

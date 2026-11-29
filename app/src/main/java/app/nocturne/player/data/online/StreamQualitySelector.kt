@@ -16,7 +16,8 @@ object StreamQualitySelector {
         speedTier: NetworkSpeedTier,
         allowedLoopbackOrigin: String? = null,
         preferWebmOpus: Boolean = false,
-        preferredQuality: StreamingQuality? = null
+        preferredQuality: StreamingQuality? = null,
+        preferDownloadContainer: Boolean = false
     ): OnlineAudioStream? {
         val valid = streams.mapNotNull { stream ->
             val safeUrl = InputAndUrlSecurity.validateRemoteHttpsUrl(stream.url, allowedLoopbackOrigin)
@@ -26,6 +27,7 @@ object StreamQualitySelector {
         if (valid.isEmpty()) return null
 
         val shouldFilterOpus = preferWebmOpus &&
+            !preferDownloadContainer &&
             speedTier != NetworkSpeedTier.SLOW_OR_METERED &&
             preferredQuality != StreamingQuality.LOW_96
 
@@ -40,23 +42,55 @@ object StreamQualitySelector {
         }
 
         val scored = pool.map { stream ->
-            stream to scoreStream(stream, speedTier, preferredQuality)
+            stream to scoreStream(
+                stream = stream,
+                tier = speedTier,
+                preferredQuality = preferredQuality,
+                preferDownloadContainer = preferDownloadContainer
+            )
         }
         return scored.maxByOrNull { it.second }?.first
+    }
+
+    fun estimateDownloadBytes(
+        durationMs: Long,
+        quality: StreamingQuality,
+        trackCount: Int = 1
+    ): Long {
+        val safeTracks = trackCount.coerceAtLeast(1)
+        val effectiveDurationMs = if (durationMs > 0L) durationMs else safeTracks * 210_000L
+        return ((effectiveDurationMs / 1000.0) * (quality.targetKbps * 1000.0 / 8.0)).toLong()
+            .coerceAtLeast(safeTracks * 256L * 1024L)
+    }
+
+    fun formatEstimatedSize(bytes: Long): String {
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 100.0) "~${mb.toInt()} MB" else "~%.1f MB".format(mb)
     }
 
     private fun scoreStream(
         stream: OnlineAudioStream,
         tier: NetworkSpeedTier,
-        preferredQuality: StreamingQuality? = null
+        preferredQuality: StreamingQuality? = null,
+        preferDownloadContainer: Boolean = false
     ): Int {
         val codecLower = stream.codec.lowercase()
         val mimeLower = stream.mimeType.lowercase()
-        val codecBonus = when {
-            "opus" in codecLower || "webm" in mimeLower -> 30
-            "mp4a" in codecLower || "aac" in codecLower || "m4a" in mimeLower || "mp4" in mimeLower -> 25
-            "mp3" in codecLower || "mpeg" in mimeLower -> 15
-            else -> 5
+        val codecBonus = if (preferDownloadContainer) {
+            when {
+                "mp4a" in codecLower || "aac" in codecLower || "m4a" in mimeLower || "mp4" in mimeLower -> 220
+                "mp3" in codecLower || "mpeg" in mimeLower -> 200
+                "flac" in codecLower || "flac" in mimeLower -> 180
+                "opus" in codecLower || "webm" in mimeLower -> 10
+                else -> 40
+            }
+        } else {
+            when {
+                "opus" in codecLower || "webm" in mimeLower -> 30
+                "mp4a" in codecLower || "aac" in codecLower || "m4a" in mimeLower || "mp4" in mimeLower -> 25
+                "mp3" in codecLower || "mpeg" in mimeLower -> 15
+                else -> 5
+            }
         }
 
         val kbps = stream.bitrateKbps.coerceAtLeast(32)

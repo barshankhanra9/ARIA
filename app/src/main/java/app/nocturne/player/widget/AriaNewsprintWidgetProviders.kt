@@ -33,7 +33,7 @@ abstract class BaseNewsprintWidgetProvider(
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val pending = goAsync()
+        val pending: PendingResult? = goAsync()
         WidgetUpdater.scope.launch {
             try {
                 for (widgetId in appWidgetIds) {
@@ -41,7 +41,7 @@ abstract class BaseNewsprintWidgetProvider(
                     WidgetUpdater.updateSingleWidgetSync(context, appWidgetManager, kind, widgetId, options)
                 }
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }
@@ -53,12 +53,12 @@ abstract class BaseNewsprintWidgetProvider(
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        val pending = goAsync()
+        val pending: PendingResult? = goAsync()
         WidgetUpdater.scope.launch {
             try {
                 WidgetUpdater.updateSingleWidgetSync(context, appWidgetManager, kind, appWidgetId, newOptions)
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }
@@ -77,7 +77,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action == ACTION_TOGGLE_FAVORITE) {
-            val pending = goAsync()
+            val pending: PendingResult? = goAsync()
             WidgetUpdater.scope.launch {
                 try {
                     val state = WidgetStatePrefs.loadState(context)
@@ -110,7 +110,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     }
                     WidgetUpdater.refreshAllWidgetsSync(context)
                 } finally {
-                    pending.finish()
+                    pending?.finish()
                 }
             }
         }
@@ -280,7 +280,8 @@ object WidgetUpdater {
             widthDp = minW,
             heightDp = minH,
             sharpCorners = sharpCorners,
-            artworkBitmap = artBitmap
+            artworkBitmap = artBitmap,
+            renderLyricsInCanvas = kind != NewsprintWidgetKind.SUNDAY_BROADSHEET
         )
 
         val layoutId = when (kind) {
@@ -290,6 +291,25 @@ object WidgetUpdater {
         }
         val views = RemoteViews(context.packageName, layoutId)
         views.setImageViewBitmap(R.id.widget_canvas_image, sheetBitmap)
+
+        if (kind == NewsprintWidgetKind.SUNDAY_BROADSHEET) {
+            val recentFrame = if (
+                state.isPlaying &&
+                latestTypewriterUri == state.uriString &&
+                (System.currentTimeMillis() - latestTypewriterAtMs) < 1_200L
+            ) {
+                latestTypewriterFrame
+            } else {
+                null
+            }
+            val frame = recentFrame ?: computeCurrentTypewriterFrame(
+                state = state,
+                blinkOn = false
+            )
+            views.setTextViewText(R.id.widget_lyric_kicker, frame.headerLabel)
+            views.setTextViewText(R.id.widget_lyric_text, frame.bodyText)
+            views.setTextViewText(R.id.widget_lyric_album, frame.albumLabel)
+        }
 
         // Tap album art / masthead -> immediately open Now Playing in MainActivity
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -373,6 +393,61 @@ object WidgetUpdater {
         }
 
         manager.updateAppWidget(appWidgetId, views)
+    }
+
+    @Volatile
+    private var latestTypewriterFrame: TypewriterFrame? = null
+
+    @Volatile
+    private var latestTypewriterUri: String = ""
+
+    @Volatile
+    private var latestTypewriterAtMs: Long = 0L
+
+    fun hasSundayBroadsheetWidgets(context: Context): Boolean {
+        return runCatching {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(ComponentName(context, SundayBroadsheetWidgetProvider::class.java)).isNotEmpty()
+        }.getOrDefault(false)
+    }
+
+    fun partiallyUpdateBroadsheetLyrics(
+        context: Context,
+        frame: TypewriterFrame,
+        trackUri: String = ""
+    ) {
+        latestTypewriterFrame = frame
+        latestTypewriterUri = trackUri
+        latestTypewriterAtMs = System.currentTimeMillis()
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, SundayBroadsheetWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        val partialViews = RemoteViews(context.packageName, R.layout.widget_sunday_broadsheet).apply {
+            setTextViewText(R.id.widget_lyric_kicker, frame.headerLabel)
+            setTextViewText(R.id.widget_lyric_text, frame.bodyText)
+            setTextViewText(R.id.widget_lyric_album, frame.albumLabel)
+        }
+        manager.partiallyUpdateAppWidget(ids, partialViews)
+    }
+
+    internal fun computeCurrentTypewriterFrame(
+        state: WidgetPlaybackState,
+        blinkOn: Boolean
+    ): TypewriterFrame {
+        val preloaded = PlaybackRuntimeBus.preloadedLyrics.value
+        val matchedLyrics = if (preloaded != null && preloaded.trackUri == state.uriString) {
+            preloaded.lyrics
+        } else {
+            null
+        }
+        return TypewriterLyricEngine.computeFrame(
+            lyrics = matchedLyrics,
+            positionMs = state.positionMs,
+            isPlaying = state.isPlaying,
+            album = state.album,
+            fallbackLyricLine = state.activeLyricLine,
+            blinkOn = blinkOn
+        )
     }
 
     private fun serviceActionPendingIntent(

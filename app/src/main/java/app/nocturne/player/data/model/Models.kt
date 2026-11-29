@@ -64,6 +64,39 @@ enum class StreamingQuality(val label: String, val shortLabel: String, val targe
 }
 
 @Serializable
+enum class DownloadQuality(
+    val label: String,
+    val shortLabel: String,
+    val description: String,
+    val streamingQuality: StreamingQuality?
+) {
+    LOW_96(
+        label = "Low — 96kbps",
+        shortLabel = "96kbps",
+        description = "Smallest file size (~0.7 MB/min)",
+        streamingQuality = StreamingQuality.LOW_96
+    ),
+    MEDIUM_160(
+        label = "Medium — 160kbps",
+        shortLabel = "160kbps",
+        description = "Balanced clarity & storage (~1.2 MB/min)",
+        streamingQuality = StreamingQuality.MEDIUM_160
+    ),
+    HIGH_320(
+        label = "High — 320kbps / Best",
+        shortLabel = "320kbps",
+        description = "Archival audio fidelity (~2.4 MB/min)",
+        streamingQuality = StreamingQuality.HIGH_320
+    ),
+    ASK_EVERY_TIME(
+        label = "Ask Every Time",
+        shortLabel = "Ask",
+        description = "Choose bitrate & check file size before downloading",
+        streamingQuality = null
+    )
+}
+
+@Serializable
 enum class SortField(val label: String) {
     TITLE("Title"),
     ARTIST("Artist"),
@@ -196,9 +229,10 @@ data class UserSettings(
     // Online Recommendations & Infinite Radio
     val infiniteRadioEnabled: Boolean = true,
 
-    // Online Streaming Quality & Widgets
+    // Online Streaming Quality, Download Quality & Widgets
     val wifiStreamingQuality: StreamingQuality = StreamingQuality.HIGH_320,
     val mobileDataStreamingQuality: StreamingQuality = StreamingQuality.MEDIUM_160,
+    val downloadQuality: DownloadQuality = DownloadQuality.ASK_EVERY_TIME,
     val widgetSharpCorners: Boolean = true,
 
     // Remote Provider Config

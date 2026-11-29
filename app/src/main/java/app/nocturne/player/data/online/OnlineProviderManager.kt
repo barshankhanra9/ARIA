@@ -758,21 +758,26 @@ class OnlineProviderManager(
         track = track,
         forceRefresh = forceRefresh,
         excludedProviders = emptySet(),
-        excludedProviderIds = emptySet()
+        excludedProviderIds = emptySet(),
+        preferredQualityOverride = null,
+        preferDownloadContainer = false
     )
 
     suspend fun resolveStream(
         track: OnlineTrack,
         forceRefresh: Boolean = false,
         excludedProviders: Set<OnlineProviderType> = emptySet(),
-        excludedProviderIds: Set<String> = emptySet()
+        excludedProviderIds: Set<String> = emptySet(),
+        preferredQualityOverride: StreamingQuality? = null,
+        preferDownloadContainer: Boolean = false
     ): OnlineStreamResolution = withContext(Dispatchers.IO) {
         val allExcludedIds = (excludedProviderIds.map { it.lowercase() } +
             excludedProviders.map { it.defaultProviderId() }).toSet()
 
-        if (!forceRefresh && allExcludedIds.isEmpty()) {
+        val isCustomOverride = preferredQualityOverride != null || preferDownloadContainer
+        if (!forceRefresh && !isCustomOverride && allExcludedIds.isEmpty()) {
             streamCache.getIfValid(track.id)?.let { return@withContext it }
-        } else {
+        } else if (!isCustomOverride) {
             streamCache.invalidate(track.id)
         }
 
@@ -795,15 +800,18 @@ class OnlineProviderManager(
             adapters
         }
         val speedTier = currentSpeedTier()
-        val preferredQuality = activeStreamingQuality()
+        val preferredQuality = preferredQualityOverride ?: activeStreamingQuality()
         val resolved = playbackResolver.resolve(
             track = track,
             adapters = playbackAdapters,
             speedTier = speedTier,
             preferredQuality = preferredQuality,
-            excludedIds = allExcludedIds
+            excludedIds = allExcludedIds,
+            preferDownloadContainer = preferDownloadContainer
         )
-        streamCache.put(track.id, resolved)
+        if (!isCustomOverride) {
+            streamCache.put(track.id, resolved)
+        }
         resolved
     }
 

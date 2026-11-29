@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -23,6 +24,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.ContentDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
@@ -69,6 +71,8 @@ import app.nocturne.player.playback.OfflinePlaybackBridge
 import app.nocturne.player.playback.OnlinePlaybackBridge
 import app.nocturne.player.playback.PlaybackRuntimeBus
 import app.nocturne.player.playback.SleepTimerState
+import app.nocturne.player.widget.TypewriterFrame
+import app.nocturne.player.widget.TypewriterLyricEngine
 import app.nocturne.player.widget.WidgetStatePrefs
 import app.nocturne.player.widget.WidgetUpdater
 import com.google.common.collect.ImmutableList
@@ -127,7 +131,10 @@ class PlaybackService : MediaLibraryService() {
     private var lyricsPreloadJob: Job? = null
     private var radioFetchJob: Job? = null
     private var queueRestoreJob: Job? = null
+    private var widgetTypewriterJob: Job? = null
     private var receiversRegistered = false
+    private var screenReceiverRegistered = false
+    @Volatile private var isScreenInteractive: Boolean = true
 
     private data class ResolvedStreamCtx(
         val track: OnlineTrack,
@@ -164,6 +171,22 @@ class PlaybackService : MediaLibraryService() {
                     ) {
                         active.play()
                     }
+                }
+            }
+        }
+    }
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    stopWidgetTypewriterLoop(pushStaticFrame = false)
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenInteractive = true
+                    ensureWidgetTypewriterLoop()
+                    WidgetUpdater.syncAndRefreshFromPlayback(this@PlaybackService, activeEngine, forceImmediate = true)
                 }
             }
         }
@@ -273,6 +296,11 @@ class PlaybackService : MediaLibraryService() {
                 syncOfflineSnapshot()
                 savePlaybackStateAsync()
                 if (activeEngine == ActiveAudioEngine.OFFLINE) {
+                    if (isPlaying) {
+                        ensureWidgetTypewriterLoop()
+                    } else {
+                        stopWidgetTypewriterLoop(pushStaticFrame = true)
+                    }
                     WidgetUpdater.syncAndRefreshFromPlayback(this@PlaybackService, activeEngine, forceImmediate = true)
                 }
             }
@@ -418,6 +446,11 @@ class PlaybackService : MediaLibraryService() {
                 syncOnlineSnapshot()
                 saveOnlineQueueStateAsync()
                 if (activeEngine == ActiveAudioEngine.ONLINE) {
+                    if (isPlaying) {
+                        ensureWidgetTypewriterLoop()
+                    } else {
+                        stopWidgetTypewriterLoop(pushStaticFrame = true)
+                    }
                     WidgetUpdater.syncAndRefreshFromPlayback(this@PlaybackService, activeEngine, forceImmediate = true)
                 }
             }
@@ -454,6 +487,7 @@ class PlaybackService : MediaLibraryService() {
         PlaybackRuntimeBus.onlineBridge = OnlineBridgeImpl()
         PlaybackRuntimeBus.offlineBridge = OfflineBridgeImpl()
 
+        isScreenInteractive = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
         registerAudioReceivers()
         observeSettings()
         queueRestoreJob = serviceScope.launch {
@@ -508,9 +542,14 @@ class PlaybackService : MediaLibraryService() {
             runCatching { downloadManager.getCompletedDownload(trackId) }.getOrNull()
         }
         if (downloaded != null) {
-            val localFile = File(downloaded.localAudioPath)
-            if (localFile.exists() && localFile.length() > 0L) {
-                val localUri = Uri.fromFile(localFile)
+            val isContentUri = OfflineDownloadManager.isContentUriPath(downloaded.localAudioPath)
+            val localUri: Uri? = if (isContentUri) {
+                Uri.parse(downloaded.localAudioPath)
+            } else {
+                val localFile = File(downloaded.localAudioPath)
+                if (localFile.exists() && localFile.length() > 0L) Uri.fromFile(localFile) else null
+            }
+            if (localUri != null) {
                 val localArtUri = downloaded.localArtworkPath
                     ?.let { File(it) }
                     ?.takeIf { it.exists() && it.length() > 0L }
@@ -573,16 +612,22 @@ class PlaybackService : MediaLibraryService() {
         private val upstream: HttpDataSource
     ) : DataSource {
         private val fileUpstream = FileDataSource()
+        private val contentUpstream = ContentDataSource(this@PlaybackService)
         private var activeUpstream: DataSource = upstream
         private var currentUri: Uri? = null
 
         override fun addTransferListener(transferListener: TransferListener) {
             upstream.addTransferListener(transferListener)
             fileUpstream.addTransferListener(transferListener)
+            contentUpstream.addTransferListener(transferListener)
         }
 
         override fun open(dataSpec: DataSpec): Long {
             currentUri = dataSpec.uri
+            if (dataSpec.uri.scheme.equals("content", ignoreCase = true)) {
+                activeUpstream = contentUpstream
+                return contentUpstream.open(dataSpec)
+            }
             if (dataSpec.uri.scheme.equals("file", ignoreCase = true)) {
                 activeUpstream = fileUpstream
                 return fileUpstream.open(dataSpec)
@@ -790,18 +835,149 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun registerAudioReceivers() {
-        if (receiversRegistered) return
-        val filter = IntentFilter().apply {
-            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+        if (!receiversRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(noisyAndBtReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(noisyAndBtReceiver, filter)
+            }
+            receiversRegistered = true
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(noisyAndBtReceiver, filter, Context.RECEIVER_EXPORTED)
+        if (!screenReceiverRegistered) {
+            val screenFilter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenStateReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(screenStateReceiver, screenFilter)
+            }
+            screenReceiverRegistered = true
+        }
+    }
+
+    private fun currentWidgetTrackInfo(): Pair<String, String> {
+        return if (activeEngine == ActiveAudioEngine.ONLINE) {
+            val tr = PlaybackRuntimeBus.onlineSnapshot.value.currentTrack
+            val uri = tr?.toUiTrack()?.uriString.orEmpty()
+            val album = tr?.album?.ifBlank { tr.providerLabel }.orEmpty()
+            uri to album
         } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(noisyAndBtReceiver, filter)
+            val snap = PlaybackRuntimeBus.offlineSnapshot.value
+            val item = snap.mediaItems.getOrNull(snap.currentIndex)
+            val uri = item?.localConfiguration?.uri?.toString().orEmpty()
+            val album = item?.mediaMetadata?.albumTitle?.toString().orEmpty()
+            uri to album
         }
-        receiversRegistered = true
+    }
+
+    private fun stopWidgetTypewriterLoop(pushStaticFrame: Boolean) {
+        widgetTypewriterJob?.cancel()
+        widgetTypewriterJob = null
+        if (pushStaticFrame && WidgetUpdater.hasSundayBroadsheetWidgets(this)) {
+            val (trackUri, album) = currentWidgetTrackInfo()
+            val lyricsEntry = PlaybackRuntimeBus.preloadedLyrics.value
+            val matchedLyrics = if (lyricsEntry != null && lyricsEntry.trackUri == trackUri) {
+                lyricsEntry.lyrics
+            } else {
+                null
+            }
+            val posMs = activePlayer()?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            val frame = TypewriterLyricEngine.computeFrame(
+                lyrics = matchedLyrics,
+                positionMs = posMs,
+                isPlaying = false,
+                album = album,
+                blinkOn = false
+            )
+            WidgetUpdater.partiallyUpdateBroadsheetLyrics(this, frame, trackUri)
+        }
+    }
+
+    private fun ensureWidgetTypewriterLoop() {
+        val active = activePlayer() ?: return
+        if (!isScreenInteractive || !active.isPlaying) {
+            stopWidgetTypewriterLoop(pushStaticFrame = !active.isPlaying && isScreenInteractive)
+            return
+        }
+        if (!WidgetUpdater.hasSundayBroadsheetWidgets(this)) {
+            stopWidgetTypewriterLoop(pushStaticFrame = false)
+            return
+        }
+        val (trackUri, _) = currentWidgetTrackInfo()
+        val preloaded = PlaybackRuntimeBus.preloadedLyrics.value
+        val hasSynced = preloaded != null &&
+            preloaded.trackUri == trackUri &&
+            preloaded.lyrics.hasContent &&
+            !preloaded.lyrics.isInstrumental &&
+            preloaded.lyrics.syncedLines.isNotEmpty()
+
+        if (!hasSynced) {
+            stopWidgetTypewriterLoop(pushStaticFrame = isScreenInteractive)
+            return
+        }
+
+        if (widgetTypewriterJob?.isActive == true) return
+        widgetTypewriterJob = serviceScope.launch {
+            var lastFrame: TypewriterFrame? = null
+            var tick = 0
+            while (true) {
+                val playerNow = activePlayer()
+                val (uriNow, albumNow) = currentWidgetTrackInfo()
+                val lyricsNow = PlaybackRuntimeBus.preloadedLyrics.value
+                    ?.takeIf { it.trackUri == uriNow }
+                    ?.lyrics
+                val canAnimate = isScreenInteractive &&
+                    playerNow != null &&
+                    playerNow.isPlaying &&
+                    lyricsNow != null &&
+                    lyricsNow.hasContent &&
+                    !lyricsNow.isInstrumental &&
+                    lyricsNow.syncedLines.isNotEmpty() &&
+                    WidgetUpdater.hasSundayBroadsheetWidgets(this@PlaybackService)
+
+                if (!canAnimate) {
+                    if (isScreenInteractive && WidgetUpdater.hasSundayBroadsheetWidgets(this@PlaybackService)) {
+                        val fallbackPos = playerNow?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                        val pausedFrame = TypewriterLyricEngine.computeFrame(
+                            lyrics = lyricsNow,
+                            positionMs = fallbackPos,
+                            isPlaying = playerNow?.isPlaying == true,
+                            album = albumNow,
+                            blinkOn = false
+                        )
+                        if (pausedFrame != lastFrame) {
+                            WidgetUpdater.partiallyUpdateBroadsheetLyrics(this@PlaybackService, pausedFrame, uriNow)
+                        }
+                    }
+                    widgetTypewriterJob = null
+                    break
+                }
+
+                val posMs = playerNow!!.currentPosition.coerceAtLeast(0L)
+                val blinkOn = (tick / 2) % 2 == 0
+                val frame = TypewriterLyricEngine.computeFrame(
+                    lyrics = lyricsNow,
+                    positionMs = posMs,
+                    isPlaying = true,
+                    album = albumNow,
+                    blinkOn = blinkOn
+                )
+                if (frame != lastFrame) {
+                    WidgetUpdater.partiallyUpdateBroadsheetLyrics(this@PlaybackService, frame, uriNow)
+                    lastFrame = frame
+                }
+                tick++
+                delay(TypewriterLyricEngine.TICK_INTERVAL_MS)
+            }
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -1482,9 +1658,14 @@ class PlaybackService : MediaLibraryService() {
         crossfadeJob?.cancel()
         lyricsPreloadJob?.cancel()
         radioFetchJob?.cancel()
+        widgetTypewriterJob?.cancel()
         if (receiversRegistered) {
             runCatching { unregisterReceiver(noisyAndBtReceiver) }
             receiversRegistered = false
+        }
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenStateReceiver) }
+            screenReceiverRegistered = false
         }
         effectsManager.release()
         mediaLibrarySession?.release()
@@ -1509,7 +1690,10 @@ class PlaybackService : MediaLibraryService() {
             }.getOrNull()
             if (loaded != null && loaded.hasContent) {
                 PlaybackRuntimeBus.updatePreloadedLyrics(uiTrack.uriString, loaded)
+                serviceScope.launch { ensureWidgetTypewriterLoop() }
                 WidgetUpdater.syncAndRefreshFromPlayback(this@PlaybackService, activeEngine, forceImmediate = true)
+            } else {
+                serviceScope.launch { ensureWidgetTypewriterLoop() }
             }
         }
     }
@@ -1559,7 +1743,10 @@ class PlaybackService : MediaLibraryService() {
             }.getOrNull()
             if (loaded != null && loaded.hasContent) {
                 PlaybackRuntimeBus.updatePreloadedLyrics(uriStr, loaded)
+                serviceScope.launch { ensureWidgetTypewriterLoop() }
                 WidgetUpdater.syncAndRefreshFromPlayback(this@PlaybackService, activeEngine, forceImmediate = true)
+            } else {
+                serviceScope.launch { ensureWidgetTypewriterLoop() }
             }
         }
     }

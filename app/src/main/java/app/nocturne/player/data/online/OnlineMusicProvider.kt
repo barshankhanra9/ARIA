@@ -47,6 +47,13 @@ interface OnlineMusicProvider {
         preferredQuality: StreamingQuality?
     ): OnlineStreamResolution = resolveStream(track, speedTier)
 
+    suspend fun resolveStream(
+        track: OnlineTrack,
+        speedTier: NetworkSpeedTier,
+        preferredQuality: StreamingQuality?,
+        preferDownloadContainer: Boolean
+    ): OnlineStreamResolution = resolveStream(track, speedTier, preferredQuality)
+
     suspend fun fetchArtist(artistIdOrUrl: String): OnlineArtistPage
 
     suspend fun fetchAlbumOrPlaylist(albumIdOrUrl: String): OnlineAlbumPage

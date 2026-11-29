@@ -23,6 +23,7 @@ import app.nocturne.player.data.model.ProviderConnectivityTestResult
 import app.nocturne.player.data.model.ProviderDiagnosticsSnapshot
 import app.nocturne.player.data.model.ProviderHealthSnapshot
 import app.nocturne.player.data.model.RemoteConfigStatus
+import app.nocturne.player.data.model.StreamingQuality
 import app.nocturne.player.data.online.OnlineDependencies
 import app.nocturne.player.data.online.OnlineProviderManager
 import app.nocturne.player.data.security.InputAndUrlSecurity
@@ -1048,7 +1049,7 @@ class OnlineCoordinator(
         }
     }
 
-    fun downloadTrack(track: OnlineTrack) {
+    fun downloadTrack(track: OnlineTrack, preferredQuality: StreamingQuality? = null) {
         val currentState = downloadStates.value[track.id]
         if (currentState?.status == DownloadedTrackEntity.STATUS_COMPLETED) {
             emitMessage("\"${track.title}\" is already saved offline")
@@ -1058,8 +1059,9 @@ class OnlineCoordinator(
             emitMessage("Already downloading \"${track.title}\"")
             return
         }
-        emitMessage("Downloading \"${track.title}\" for offline playback...")
-        downloadManager.downloadTrack(track)
+        val qualitySuffix = preferredQuality?.let { " (${it.shortLabel})" }.orEmpty()
+        emitMessage("Saving \"${track.title}\"$qualitySuffix to Music/ARIA...")
+        downloadManager.downloadTrack(track, preferredQuality)
     }
 
     fun downloadPlaylist(
@@ -1069,10 +1071,12 @@ class OnlineCoordinator(
         coverUrl: String? = null,
         providerType: OnlineProviderType = OnlineProviderType.JIOSAAVN,
         providerId: String = "jiosaavn",
-        tracks: List<OnlineTrack>
+        tracks: List<OnlineTrack>,
+        preferredQuality: StreamingQuality? = null
     ) {
         if (tracks.isEmpty()) return
-        emitMessage("Downloading ${tracks.size} tracks from \"$title\"...")
+        val qualitySuffix = preferredQuality?.let { " at ${it.shortLabel}" }.orEmpty()
+        emitMessage("Downloading ${tracks.size} tracks from \"$title\"$qualitySuffix to Music/ARIA...")
         downloadManager.downloadPlaylist(
             id = playlistId,
             title = title,
@@ -1080,7 +1084,8 @@ class OnlineCoordinator(
             coverUrl = coverUrl,
             providerType = providerType,
             providerId = providerId,
-            tracks = tracks
+            tracks = tracks,
+            preferredQuality = preferredQuality
         )
     }
 

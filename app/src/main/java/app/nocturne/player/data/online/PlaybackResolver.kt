@@ -26,7 +26,8 @@ class PlaybackResolver(
         adapters: Map<String, OnlineMusicProvider>,
         speedTier: NetworkSpeedTier,
         excludedIds: Set<String>,
-        preferredQuality: StreamingQuality? = null
+        preferredQuality: StreamingQuality? = null,
+        preferDownloadContainer: Boolean = false
     ): OnlineStreamResolution {
         val nativeIds = selectPrimaryCandidates(track, adapters)
             .filter { it !in excludedIds }
@@ -40,7 +41,7 @@ class PlaybackResolver(
             triedIds.add(pid)
             val start = System.currentTimeMillis()
             try {
-                val resolved = adapter.resolveStream(track, speedTier, preferredQuality)
+                val resolved = adapter.resolveStream(track, speedTier, preferredQuality, preferDownloadContainer)
                 validateUrl(resolved.selectedStream.url)
                 healthTracker.recordProviderSuccess(
                     providerId = pid,
@@ -66,7 +67,8 @@ class PlaybackResolver(
             adapters = adapters,
             alreadyTriedIds = triedIds,
             speedTier = speedTier,
-            preferredQuality = preferredQuality
+            preferredQuality = preferredQuality,
+            preferDownloadContainer = preferDownloadContainer
         )
         if (fallback != null) {
             return fallback
@@ -80,7 +82,8 @@ class PlaybackResolver(
         adapters: Map<String, OnlineMusicProvider>,
         alreadyTriedIds: Set<String>,
         speedTier: NetworkSpeedTier,
-        preferredQuality: StreamingQuality? = null
+        preferredQuality: StreamingQuality? = null,
+        preferDownloadContainer: Boolean = false
     ): OnlineStreamResolution? {
         val cleaned = MetadataCleaner.clean(
             rawTitle = track.title,
@@ -144,7 +147,7 @@ class PlaybackResolver(
                     candidates = page.tracks
                 ) ?: continue
 
-                val resolved = adapter.resolveStream(bestMatch, speedTier, preferredQuality)
+                val resolved = adapter.resolveStream(bestMatch, speedTier, preferredQuality, preferDownloadContainer)
                 validateUrl(resolved.selectedStream.url)
                 healthTracker.recordProviderSuccess(
                     providerId = pid,

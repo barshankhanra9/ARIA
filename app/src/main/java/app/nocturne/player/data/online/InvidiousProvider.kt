@@ -134,6 +134,13 @@ class InvidiousProvider(
         track: OnlineTrack,
         speedTier: NetworkSpeedTier,
         preferredQuality: StreamingQuality?
+    ): OnlineStreamResolution = resolveStream(track, speedTier, preferredQuality, preferDownloadContainer = false)
+
+    override suspend fun resolveStream(
+        track: OnlineTrack,
+        speedTier: NetworkSpeedTier,
+        preferredQuality: StreamingQuality?,
+        preferDownloadContainer: Boolean
     ): OnlineStreamResolution = withContext(Dispatchers.IO) {
         val videoId = InputAndUrlSecurity.sanitizePathSegment(track.sourceId)
             ?: throw IllegalArgumentException("Invalid Invidious video ID")
@@ -211,8 +218,9 @@ class InvidiousProvider(
                     streams = streams,
                     speedTier = effectiveTier,
                     allowedLoopbackOrigin = allowedTestOrigin,
-                    preferWebmOpus = true,
-                    preferredQuality = preferredQuality
+                    preferWebmOpus = !preferDownloadContainer,
+                    preferredQuality = preferredQuality,
+                    preferDownloadContainer = preferDownloadContainer
                 ) ?: throw IllegalStateException("No audio stream returned by $displayName")
 
                 lastWorkingInstance = instanceUrl

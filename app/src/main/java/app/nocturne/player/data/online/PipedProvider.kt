@@ -131,6 +131,13 @@ class PipedProvider(
         track: OnlineTrack,
         speedTier: NetworkSpeedTier,
         preferredQuality: StreamingQuality?
+    ): OnlineStreamResolution = resolveStream(track, speedTier, preferredQuality, preferDownloadContainer = false)
+
+    override suspend fun resolveStream(
+        track: OnlineTrack,
+        speedTier: NetworkSpeedTier,
+        preferredQuality: StreamingQuality?,
+        preferDownloadContainer: Boolean
     ): OnlineStreamResolution = withContext(Dispatchers.IO) {
         val videoId = InputAndUrlSecurity.sanitizePathSegment(track.sourceId)
             ?: throw IllegalArgumentException("Invalid Piped video ID")
@@ -205,8 +212,9 @@ class PipedProvider(
                     streams = streams,
                     speedTier = effectiveTier,
                     allowedLoopbackOrigin = allowedOrigin,
-                    preferWebmOpus = true,
-                    preferredQuality = preferredQuality
+                    preferWebmOpus = !preferDownloadContainer,
+                    preferredQuality = preferredQuality,
+                    preferDownloadContainer = preferDownloadContainer
                 ) ?: throw IllegalStateException("No playable audio streams returned by $displayName")
 
                 lastWorkingInstance = resp.endpointUrl

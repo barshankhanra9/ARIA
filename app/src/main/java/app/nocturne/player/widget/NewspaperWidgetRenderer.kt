@@ -163,7 +163,8 @@ object NewspaperWidgetRenderer {
         widthDp: Int,
         heightDp: Int,
         sharpCorners: Boolean,
-        artworkBitmap: Bitmap?
+        artworkBitmap: Bitmap?,
+        renderLyricsInCanvas: Boolean = true
     ): Bitmap {
         val density = context.resources.displayMetrics.density.coerceIn(1.25f, 2.5f)
         val rawW = (widthDp.coerceAtLeast(120) * density).roundToInt()
@@ -192,7 +193,16 @@ object NewspaperWidgetRenderer {
             NewsprintWidgetKind.FRONT_PAGE ->
                 drawFrontPageContent(context, canvas, state, widthPx.toFloat(), heightPx.toFloat(), px, artworkBitmap)
             NewsprintWidgetKind.SUNDAY_BROADSHEET ->
-                drawSundayBroadsheetContent(context, canvas, state, widthPx.toFloat(), heightPx.toFloat(), px, artworkBitmap)
+                drawSundayBroadsheetContent(
+                    context = context,
+                    canvas = canvas,
+                    state = state,
+                    w = widthPx.toFloat(),
+                    h = heightPx.toFloat(),
+                    px = px,
+                    artworkBitmap = artworkBitmap,
+                    renderLyricsInCanvas = renderLyricsInCanvas
+                )
         }
 
         canvas.restore()
@@ -541,7 +551,8 @@ object NewspaperWidgetRenderer {
         w: Float,
         h: Float,
         px: Float,
-        artworkBitmap: Bitmap?
+        artworkBitmap: Bitmap?,
+        renderLyricsInCanvas: Boolean = true
     ) {
         val pad = 12f * px
         val innerLeft = pad
@@ -623,54 +634,56 @@ object NewspaperWidgetRenderer {
         val rightColLeft = splitX + 10f * px
         val rightColW = max(56f * px, innerRight - rightColLeft)
 
-        val sectionKickerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(monoTypeface(context), Typeface.BOLD)
-            color = STAMP_ACCENT
-            textSize = 7.8f * px
-            letterSpacing = 0.08f
-        }
-        canvas.drawText("LYRIC DISPATCH", rightColLeft, columnsTop + 8f * px, sectionKickerPaint)
-        drawHorizontalRule(canvas, rightColLeft, innerRight, columnsTop + 12f * px, px, dashed = true)
-
-        val quoteGlyphPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(serifTypeface(context), Typeface.BOLD_ITALIC)
-            color = INK_RULE
-            textSize = 24f * px
-        }
-        canvas.drawText("“", rightColLeft - 1f * px, columnsTop + 34f * px, quoteGlyphPaint)
-
-        val lyricRaw = state.activeLyricLine?.takeIf { it.isNotBlank() }
-            ?: if (state.isPlaying) {
-                "Notes drifting in warm mono from ${state.album.ifBlank { "the studio archive" }}."
-            } else {
-                "Press play to set the needle down and follow synced verses live."
+        drawHorizontalRule(canvas, rightColLeft, innerRight, columnsTop + 13f * px, px, dashed = true)
+        if (renderLyricsInCanvas) {
+            val sectionKickerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(monoTypeface(context), Typeface.BOLD)
+                color = STAMP_ACCENT
+                textSize = 7.8f * px
+                letterSpacing = 0.08f
             }
+            canvas.drawText("LIVE DISPATCH", rightColLeft, columnsTop + 8f * px, sectionKickerPaint)
 
-        val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(serifTypeface(context), Typeface.ITALIC)
-            color = INK_DARK
-            textSize = if (columnsH > 110f * px) 13.5f * px else 11.5f * px
-        }
-        val quoteTop = columnsTop + 30f * px
-        val maxQuoteLines = ((columnsBottom - quoteTop) / (quotePaint.textSize * 1.28f)).toInt().coerceIn(2, 5)
-        val quoteLayout = buildEllipsizedLayout("“$lyricRaw”", quotePaint, rightColW.roundToInt().coerceAtLeast(36), maxQuoteLines)
-        canvas.save()
-        canvas.translate(rightColLeft, quoteTop)
-        quoteLayout.draw(canvas)
-        canvas.restore()
+            val quoteGlyphPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(serifTypeface(context), Typeface.BOLD_ITALIC)
+                color = INK_RULE
+                textSize = 24f * px
+            }
+            canvas.drawText("“", rightColLeft - 1f * px, columnsTop + 34f * px, quoteGlyphPaint)
 
-        val editionNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = monoTypeface(context)
-            color = INK_MUTED
-            textSize = 7.5f * px
+            val lyricRaw = state.activeLyricLine?.takeIf { it.isNotBlank() }
+                ?: if (state.isPlaying) {
+                    "Notes drifting in warm mono from ${state.album.ifBlank { "the studio archive" }}."
+                } else {
+                    "Press play to set the needle down and follow synced verses live."
+                }
+
+            val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(monoTypeface(context), Typeface.NORMAL)
+                color = INK_DARK
+                textSize = if (columnsH > 110f * px) 12.2f * px else 10.5f * px
+            }
+            val quoteTop = columnsTop + 30f * px
+            val maxQuoteLines = ((columnsBottom - quoteTop) / (quotePaint.textSize * 1.28f)).toInt().coerceIn(2, 5)
+            val quoteLayout = buildEllipsizedLayout("“$lyricRaw”", quotePaint, rightColW.roundToInt().coerceAtLeast(36), maxQuoteLines)
+            canvas.save()
+            canvas.translate(rightColLeft, quoteTop)
+            quoteLayout.draw(canvas)
+            canvas.restore()
+
+            val editionNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = monoTypeface(context)
+                color = INK_MUTED
+                textSize = 7.5f * px
+            }
+            val albumLabel = TextUtils.ellipsize(
+                "— ${state.album.uppercase(Locale.US)}",
+                editionNotePaint,
+                rightColW,
+                TextUtils.TruncateAt.END
+            ).toString()
+            canvas.drawText(albumLabel, rightColLeft, columnsBottom - 2f * px, editionNotePaint)
         }
-        val albumLabel = TextUtils.ellipsize(
-            "— ${state.album.uppercase(Locale.US)}",
-            editionNotePaint,
-            rightColW,
-            TextUtils.TruncateAt.END
-        ).toString()
-        canvas.drawText(albumLabel, rightColLeft, columnsBottom - 2f * px, editionNotePaint)
 
         // Printer's-rule progress bar
         drawHorizontalRule(canvas, innerLeft, innerRight, progressAreaTop, px, dashed = false)

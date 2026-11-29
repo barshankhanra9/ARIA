@@ -78,6 +78,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.nocturne.player.data.db.DownloadedTrackEntity
+import app.nocturne.player.data.model.DownloadQuality
 import app.nocturne.player.data.model.LibrarySection
 import app.nocturne.player.data.model.OnlineLibrarySection
 import app.nocturne.player.data.model.OnlineProviderType
@@ -90,6 +92,7 @@ import app.nocturne.player.ui.MainViewModel
 import app.nocturne.player.ui.PlaybackUiState
 import app.nocturne.player.ui.components.AddToOnlinePlaylistDialog
 import app.nocturne.player.ui.components.AddToPlaylistDialog
+import app.nocturne.player.ui.components.DownloadQualityBottomSheet
 import app.nocturne.player.ui.components.MiniPlayerBar
 import app.nocturne.player.ui.components.OnlineTrackContextMenuSheet
 import app.nocturne.player.ui.components.OnlineTrackDetailsDialog
@@ -139,6 +142,19 @@ private data class OnlineNavTarget(
     val providerId: String? = null,
     val isPlaylist: Boolean = false
 )
+
+private sealed interface PendingDownloadRequest {
+    data class TrackDownload(val track: OnlineTrack) : PendingDownloadRequest
+    data class CollectionDownload(
+        val playlistId: String,
+        val title: String,
+        val subtitle: String,
+        val coverUrl: String?,
+        val providerType: OnlineProviderType,
+        val providerId: String,
+        val tracks: List<OnlineTrack>
+    ) : PendingDownloadRequest
+}
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -246,6 +262,43 @@ fun AriaAppRoot(
     var onlineDetailsTrack by remember { mutableStateOf<OnlineTrack?>(null) }
     var addToPlaylistTracks by remember { mutableStateOf<List<Track>?>(null) }
     var addToOnlinePlaylistTracks by remember { mutableStateOf<List<OnlineTrack>?>(null) }
+    var pendingDownloadRequest by remember { mutableStateOf<PendingDownloadRequest?>(null) }
+
+    val requestTrackDownload: (OnlineTrack) -> Unit = { track ->
+        val existingState = downloadStates[track.id]
+        if (existingState?.status == DownloadedTrackEntity.STATUS_COMPLETED ||
+            existingState?.status == DownloadedTrackEntity.STATUS_DOWNLOADING
+        ) {
+            viewModel.online.downloadTrack(track)
+        } else {
+            val fixedQuality = settings.downloadQuality.streamingQuality
+            if (settings.downloadQuality == DownloadQuality.ASK_EVERY_TIME || fixedQuality == null) {
+                pendingDownloadRequest = PendingDownloadRequest.TrackDownload(track)
+            } else {
+                viewModel.online.downloadTrack(track, fixedQuality)
+            }
+        }
+    }
+
+    val requestCollectionDownload: (PendingDownloadRequest.CollectionDownload) -> Unit = { req ->
+        if (req.tracks.isNotEmpty()) {
+            val fixedQuality = settings.downloadQuality.streamingQuality
+            if (settings.downloadQuality == DownloadQuality.ASK_EVERY_TIME || fixedQuality == null) {
+                pendingDownloadRequest = req
+            } else {
+                viewModel.online.downloadPlaylist(
+                    playlistId = req.playlistId,
+                    title = req.title,
+                    subtitle = req.subtitle,
+                    coverUrl = req.coverUrl,
+                    providerType = req.providerType,
+                    providerId = req.providerId,
+                    tracks = req.tracks,
+                    preferredQuality = fixedQuality
+                )
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
@@ -586,7 +639,7 @@ fun AriaAppRoot(
                                     downloadStates = downloadStates,
                                     downloadedPlaylists = downloadedPlaylists,
                                     totalDownloadBytes = totalDownloadBytes,
-                                    onDownloadTrack = { viewModel.online.downloadTrack(it) },
+                                    onDownloadTrack = requestTrackDownload,
                                     onDeleteDownload = { viewModel.online.deleteDownloadedTrack(it) },
                                     onDeleteDownloadedPlaylist = { viewModel.online.deleteDownloadedPlaylist(it) },
                                     onPlayDownloadedTracks = { list, idx, shuf -> viewModel.online.playDownloadedTracks(list, idx, shuf) },
@@ -677,7 +730,7 @@ fun AriaAppRoot(
                                         viewModel.online.prepareAlbumSelection(urlOrId, p, pid, isPl)
                                     },
                                     downloadStates = downloadStates,
-                                    onDownloadTrack = { viewModel.online.downloadTrack(it) }
+                                    onDownloadTrack = requestTrackDownload
                                 )
                             } else {
                                 SearchScreen(
@@ -729,17 +782,19 @@ fun AriaAppRoot(
                                     onRemoveTrackFromPlaylist = { id, idx -> viewModel.online.removeTrackFromPlaylist(id, idx) },
                                     onReorderPlaylistTracks = { id, f, t -> viewModel.online.reorderPlaylistTracks(id, f, t) },
                                     downloadStates = downloadStates,
-                                    onDownloadTrack = { viewModel.online.downloadTrack(it) },
+                                    onDownloadTrack = requestTrackDownload,
                                     onDownloadPlaylist = { pid, title, cover, list ->
                                         val first = list.firstOrNull()
-                                        viewModel.online.downloadPlaylist(
-                                            playlistId = pid,
-                                            title = title,
-                                            subtitle = "${list.size} streams",
-                                            coverUrl = cover,
-                                            providerType = first?.providerType ?: OnlineProviderType.JIOSAAVN,
-                                            providerId = first?.effectiveProviderId() ?: "jiosaavn",
-                                            tracks = list
+                                        requestCollectionDownload(
+                                            PendingDownloadRequest.CollectionDownload(
+                                                playlistId = pid,
+                                                title = title,
+                                                subtitle = "${list.size} streams",
+                                                coverUrl = cover,
+                                                providerType = first?.providerType ?: OnlineProviderType.JIOSAAVN,
+                                                providerId = first?.effectiveProviderId() ?: "jiosaavn",
+                                                tracks = list
+                                            )
                                         )
                                     }
                                 )
@@ -807,7 +862,7 @@ fun AriaAppRoot(
                         viewModel.online.prepareAlbumSelection(idOrUrl, prov, pid, isPl)
                     },
                     downloadStates = downloadStates,
-                    onDownloadTrack = { viewModel.online.downloadTrack(it) }
+                    onDownloadTrack = requestTrackDownload
                 )
             }
 
@@ -838,16 +893,18 @@ fun AriaAppRoot(
                     onToggleFavorite = { viewModel.online.toggleFavorite(it) },
                     onOpenContextMenu = { onlineContextMenuTrack = it },
                     downloadStates = downloadStates,
-                    onDownloadTrack = { viewModel.online.downloadTrack(it) },
+                    onDownloadTrack = requestTrackDownload,
                     onDownloadCollection = { page ->
-                        viewModel.online.downloadPlaylist(
-                            playlistId = "col_${page.id.ifBlank { page.title }}",
-                            title = page.title,
-                            subtitle = page.artist,
-                            coverUrl = page.thumbnailUrl,
-                            providerType = page.providerType,
-                            providerId = page.providerId.ifBlank { page.providerType.defaultProviderId() },
-                            tracks = page.tracks
+                        requestCollectionDownload(
+                            PendingDownloadRequest.CollectionDownload(
+                                playlistId = "col_${page.id.ifBlank { page.title }}",
+                                title = page.title,
+                                subtitle = page.artist,
+                                coverUrl = page.thumbnailUrl,
+                                providerType = page.providerType,
+                                providerId = page.providerId.ifBlank { page.providerType.defaultProviderId() },
+                                tracks = page.tracks
+                            )
                         )
                     }
                 )
@@ -966,7 +1023,7 @@ fun AriaAppRoot(
                     onDownloadTrack = if (isOnlineNow) {
                         { tr ->
                             val resolved = viewModel.online.resolveOnlineTrackById(tr.onlineTrackId) ?: onlineSnapshot.currentTrack
-                            if (resolved != null) viewModel.online.downloadTrack(resolved)
+                            if (resolved != null) requestTrackDownload(resolved)
                         }
                     } else null,
                     onStartEndOfTrackSleepTimer = { viewModel.startEndOfTrackSleepTimer() }
@@ -1118,7 +1175,7 @@ fun AriaAppRoot(
                     onToggleFavorite = { viewModel.online.toggleFavorite(it) },
                     onOpenContextMenu = { onlineContextMenuTrack = it },
                     downloadStates = downloadStates,
-                    onDownloadTrack = { viewModel.online.downloadTrack(it) }
+                    onDownloadTrack = requestTrackDownload
                 )
             }
 
@@ -1176,7 +1233,7 @@ fun AriaAppRoot(
                     },
                     onViewDetails = { onlineDetailsTrack = tr },
                     downloadState = downloadStates[tr.id],
-                    onDownloadClick = { viewModel.online.downloadTrack(tr) },
+                    onDownloadClick = { requestTrackDownload(tr) },
                     onRemoveDownload = { viewModel.online.deleteDownloadedTrack(tr.id) }
                 )
             }
@@ -1222,6 +1279,59 @@ fun AriaAppRoot(
                     track = tr,
                     activeStreamLabel = if (onlineSnapshot.currentTrack?.id == tr.id) onlineSnapshot.activeStreamLabel else "",
                     onDismiss = { onlineDetailsTrack = null }
+                )
+            }
+
+            // Download Bitrate / File Size Selection Bottom Sheet
+            pendingDownloadRequest?.let { req ->
+                val (sheetTitle, sheetSubtitle, totalDurMs, count) = when (req) {
+                    is PendingDownloadRequest.TrackDownload -> listOf(
+                        req.track.title,
+                        req.track.artist,
+                        req.track.durationMs,
+                        1
+                    )
+                    is PendingDownloadRequest.CollectionDownload -> listOf(
+                        req.title,
+                        req.subtitle,
+                        req.tracks.sumOf { it.durationMs.coerceAtLeast(0L) },
+                        req.tracks.size
+                    )
+                }
+                DownloadQualityBottomSheet(
+                    title = sheetTitle as String,
+                    subtitle = sheetSubtitle as String,
+                    totalDurationMs = totalDurMs as Long,
+                    trackCount = count as Int,
+                    onDismiss = { pendingDownloadRequest = null },
+                    onConfirmDownload = { chosenQuality, saveAsDefault ->
+                        if (saveAsDefault) {
+                            val newDefault = when (chosenQuality) {
+                                app.nocturne.player.data.model.StreamingQuality.LOW_96 -> DownloadQuality.LOW_96
+                                app.nocturne.player.data.model.StreamingQuality.MEDIUM_160 -> DownloadQuality.MEDIUM_160
+                                app.nocturne.player.data.model.StreamingQuality.HIGH_320 -> DownloadQuality.HIGH_320
+                            }
+                            viewModel.updateSettings { it.copy(downloadQuality = newDefault) }
+                        }
+                        when (req) {
+                            is PendingDownloadRequest.TrackDownload -> {
+                                viewModel.online.downloadTrack(req.track, chosenQuality)
+                            }
+                            is PendingDownloadRequest.CollectionDownload -> {
+                                viewModel.online.downloadPlaylist(
+                                    playlistId = req.playlistId,
+                                    title = req.title,
+                                    subtitle = req.subtitle,
+                                    coverUrl = req.coverUrl,
+                                    providerType = req.providerType,
+                                    providerId = req.providerId,
+                                    tracks = req.tracks,
+                                    preferredQuality = chosenQuality
+                                )
+                            }
+                        }
+                        pendingDownloadRequest = null
+                    }
                 )
             }
         }
