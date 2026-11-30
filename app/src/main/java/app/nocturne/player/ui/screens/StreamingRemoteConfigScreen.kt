@@ -41,8 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +73,7 @@ import app.nocturne.player.data.model.RemoteConfigUrlHelper
 import app.nocturne.player.data.model.RemoteProvidersConfig
 import app.nocturne.player.data.model.UserSettings
 import app.nocturne.player.ui.components.InkStampTag
+import app.nocturne.player.ui.components.NewspaperSwitch
 import app.nocturne.player.ui.components.PaperAlertDialog
 import app.nocturne.player.ui.components.PaperCard
 import app.nocturne.player.ui.components.PaperDebossedWell
@@ -241,7 +240,8 @@ fun StreamingRemoteConfigScreen(
                 PaperCard(
                     containerColor = palette.paperElevated,
                     elevation = 3.dp,
-                    cornerRadius = 14.dp,
+                    cornerRadius = 0.dp,
+                    doubleRule = true,
                     contentPadding = PaddingValues(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -295,7 +295,7 @@ fun StreamingRemoteConfigScreen(
                 PaperCard(
                     containerColor = palette.paperElevated,
                     elevation = 3.dp,
-                    cornerRadius = 16.dp,
+                    cornerRadius = 0.dp,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -303,7 +303,7 @@ fun StreamingRemoteConfigScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("github_config_status_card"),
-                            cornerRadius = 12.dp,
+                            cornerRadius = 0.dp,
                             contentPadding = PaddingValues(12.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -470,10 +470,10 @@ fun StreamingRemoteConfigScreen(
                             keyboardActions = KeyboardActions(
                                 onDone = { keyboard?.hide() }
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(0.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = palette.accent,
-                                unfocusedBorderColor = palette.divider,
+                                unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f),
                                 focusedContainerColor = palette.paperBackground,
                                 unfocusedContainerColor = palette.paperBackground,
                                 focusedTextColor = palette.inkPrimary,
@@ -587,7 +587,7 @@ fun StreamingRemoteConfigScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("remote_config_feedback_card"),
-                                cornerRadius = 12.dp,
+                                cornerRadius = 0.dp,
                                 contentPadding = PaddingValues(12.dp)
                             ) {
                                 when (val state = remoteConfigConnectionState) {
@@ -768,7 +768,7 @@ fun StreamingRemoteConfigScreen(
                 item {
                     PaperDebossedWell(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 12.dp,
+                        cornerRadius = 0.dp,
                         contentPadding = PaddingValues(12.dp)
                     ) {
                         Text(
@@ -862,7 +862,7 @@ private fun MusicProviderDiagnosticsCard(
     PaperCard(
         containerColor = palette.paperElevated,
         elevation = 2.dp,
-        cornerRadius = 14.dp,
+        cornerRadius = 0.dp,
         contentPadding = PaddingValues(12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -905,14 +905,9 @@ private fun MusicProviderDiagnosticsCard(
                     accented = diagnostics.enabled && diagnostics.isAvailable
                 )
                 Spacer(Modifier.width(6.dp))
-                Switch(
+                NewspaperSwitch(
                     checked = diagnostics.enabled,
                     onCheckedChange = { onToggleEnabled() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.onAccent,
-                        checkedTrackColor = palette.accent,
-                        uncheckedTrackColor = palette.paperPressed
-                    ),
                     modifier = Modifier.testTag("provider_toggle_${diagnostics.providerId}")
                 )
             }
@@ -1035,7 +1030,7 @@ private fun LyricsProviderDiagnosticsCard(
     PaperCard(
         containerColor = palette.paperElevated,
         elevation = 2.dp,
-        cornerRadius = 14.dp,
+        cornerRadius = 0.dp,
         contentPadding = PaddingValues(12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -1078,14 +1073,9 @@ private fun LyricsProviderDiagnosticsCard(
                     accented = diagnostics.enabled && diagnostics.isHealthy
                 )
                 Spacer(Modifier.width(6.dp))
-                Switch(
+                NewspaperSwitch(
                     checked = diagnostics.enabled,
                     onCheckedChange = { onToggleEnabled() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.onAccent,
-                        checkedTrackColor = palette.accent,
-                        uncheckedTrackColor = palette.paperPressed
-                    ),
                     modifier = Modifier.testTag("lyrics_provider_toggle_${diagnostics.providerId}")
                 )
             }

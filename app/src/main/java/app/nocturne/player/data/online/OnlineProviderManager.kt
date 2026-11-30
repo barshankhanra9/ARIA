@@ -524,17 +524,22 @@ class OnlineProviderManager(
                     if (jioAdapter != null) {
                         deduplicateTracks(jioAdapter.fetchNewReleases())
                     } else {
-                        fetchDiscoveryFeed("latest new songs").first
+                        fetchDiscoveryFeed("latest hindi hits").first
                     }
                 }.getOrDefault(emptyList())
             }
             val playlistsDeferred = async {
                 runCatching {
                     if (jioAdapter != null) {
-                        jioAdapter.fetchCuratedPlaylists().distinctBy { it.id }
+                        jioAdapter.fetchCuratedPlaylists()
+                            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+                            .distinctBy { it.id }
                     } else {
                         val albumsAdapter = adapters["jiosaavn"] ?: adapters.values.firstOrNull { it.supportsCapability("album") }
-                        albumsAdapter?.search("top charts", OnlineSearchFilter.ALBUMS, null)?.albums.orEmpty()
+                        albumsAdapter?.search("top hits bollywood", OnlineSearchFilter.ALBUMS, null)?.albums
+                            .orEmpty()
+                            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+                            .distinctBy { it.id }
                     }
                 }.getOrDefault(emptyList())
             }

@@ -28,13 +28,26 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -48,16 +61,15 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,12 +78,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -417,6 +435,17 @@ fun AriaAppRoot(
     ) {
         val palette = AriaPaperTheme.palette
         val motion = AriaPaperTheme.motion
+        val view = LocalView.current
+        if (!view.isInEditMode) {
+            SideEffect {
+                val window = (view.context as? Activity)?.window
+                if (window != null) {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !palette.isDark
+                    controller.isAppearanceLightNavigationBars = !palette.isDark
+                }
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -447,37 +476,70 @@ fun AriaAppRoot(
                             errorMessage = displayedPlayback.errorMessage
                         )
                         PaperDivider(doubleRule = true)
-                        NavigationBar(
-                            containerColor = Color.Transparent,
-                            tonalElevation = 0.dp
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .height(62.dp)
+                                .selectableGroup(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AppTab.entries.forEach { tab ->
+                            AppTab.entries.forEachIndexed { idx, tab ->
+                                if (idx > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(34.dp)
+                                            .background(palette.divider)
+                                    )
+                                }
                                 val selected = currentTab == tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab },
-                                    modifier = Modifier.testTag("nav_tab_${tab.name}"),
-                                    icon = {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("nav_tab_${tab.name}")
+                                        .selectable(
+                                            selected = selected,
+                                            role = Role.Tab,
+                                            onClick = { currentTab = tab }
+                                        )
+                                        .background(if (selected) palette.inkPrimary else Color.Transparent)
+                                ) {
+                                    if (selected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(2.5.dp)
+                                                .align(Alignment.TopCenter)
+                                                .background(palette.accent)
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
+                                            contentDescription = tab.label,
+                                            tint = if (selected) palette.paperBackground else palette.inkSecondary,
+                                            modifier = Modifier.size(20.dp)
                                         )
-                                    },
-                                    label = {
+                                        Spacer(Modifier.height(3.dp))
                                         Text(
-                                            text = tab.label,
+                                            text = tab.label.uppercase(),
                                             style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) palette.paperBackground else palette.inkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = palette.accent,
-                                        selectedTextColor = palette.accent,
-                                        indicatorColor = palette.accentSoft,
-                                        unselectedIconColor = palette.inkSecondary,
-                                        unselectedTextColor = palette.inkSecondary
-                                    )
-                                )
+                                    }
+                                }
                             }
                         }
                     }
@@ -560,6 +622,10 @@ fun AriaAppRoot(
                                     }
                                 )
                             } else {
+                                val feedLabel = onlineSnapshot.currentTrack?.providerLabel?.takeIf { it.isNotBlank() }
+                                    ?: onlineTrending.providerUsedLabel?.takeIf { it.isNotBlank() }
+                                    ?: onlineTrending.providerUsed?.displayName
+                                    ?: "JioSaavn"
                                 HomeScreen(
                                     library = library,
                                     playback = playback,
@@ -596,6 +662,7 @@ fun AriaAppRoot(
                                         playlistTarget = PlaylistViewTarget.Custom(pl.id)
                                         currentTab = AppTab.PLAYLISTS
                                     },
+                                    activeOnlineFeedLabel = feedLabel,
                                     onPickMusicFile = { audioFilePicker.launch(arrayOf("audio/*")) },
                                     onPickMusicFolder = { folderPicker.launch(null) },
                                     onMoveSection = { id, dir -> viewModel.moveHomeSection(id, dir) },

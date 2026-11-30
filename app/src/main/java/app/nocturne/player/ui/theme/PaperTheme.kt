@@ -110,21 +110,21 @@ fun buildPaperPalette(mode: ThemeMode, accent: PaperAccent): PaperPalette {
             PaperPalette(
                 isDark = false,
                 isAmoled = false,
-                paperBackground = Color(0xFFF3EDE1),
-                paperCream = Color(0xFFEAE1CF),
-                paperElevated = Color(0xFFFAF6ED),
-                paperPressed = Color(0xFFDFD3BE),
-                inkPrimary = Color(0xFF171411),
-                inkSecondary = Color(0xFF5A5247),
-                inkTertiary = Color(0xFF847A6D),
+                paperBackground = Color(0xFFF4ECD8),
+                paperCream = Color(0xFFEDE3CE),
+                paperElevated = Color(0xFFFAF4E4),
+                paperPressed = Color(0xFFE2D6BE),
+                inkPrimary = Color(0xFF1C1917),
+                inkSecondary = Color(0xFF57534E),
+                inkTertiary = Color(0xFF78716C),
                 accent = acc,
                 onAccent = Color(0xFFFDF9F2),
-                accentSoft = acc.copy(alpha = 0.14f),
-                divider = Color(0xFFCEC3AE),
+                accentSoft = acc.copy(alpha = 0.13f),
+                divider = Color(0xFFC8B99C),
                 edgeHighlight = Color(0xFFFFFDF8),
                 ambientShadow = Color(0xFF2B2015),
                 photoMatte = Color(0xFFFDF9F0),
-                danger = Color(0xFFAC3B33)
+                danger = Color(0xFF9A3412)
             )
         }
         ThemeMode.PAPER_DARK -> {
@@ -206,21 +206,23 @@ private fun buildPaperTypography(scale: Float): Typography {
             letterSpacing = (-0.2).sp
         ),
         titleLarge = TextStyle(
-            fontFamily = EditorialBodyFont,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 18f.s(),
-            lineHeight = 23f.s()
+            fontFamily = EditorialDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.5f.s(),
+            lineHeight = 23f.s(),
+            letterSpacing = (-0.2).sp
         ),
         titleMedium = TextStyle(
-            fontFamily = EditorialBodyFont,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15f.s(),
-            lineHeight = 20f.s()
+            fontFamily = EditorialDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.5f.s(),
+            lineHeight = 20f.s(),
+            letterSpacing = (-0.1).sp
         ),
         titleSmall = TextStyle(
-            fontFamily = EditorialBodyFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = 13f.s(),
+            fontFamily = EditorialDisplayFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.5f.s(),
             lineHeight = 18f.s()
         ),
         bodyLarge = TextStyle(
@@ -266,11 +268,11 @@ private fun buildPaperTypography(scale: Float): Typography {
 }
 
 private val PaperShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(18.dp)
+    extraSmall = RoundedCornerShape(0.dp),
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(1.dp),
+    large = RoundedCornerShape(2.dp),
+    extraLarge = RoundedCornerShape(2.dp)
 )
 
 @Composable

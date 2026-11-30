@@ -64,7 +64,7 @@ enum class OnlineDiscoveryCategory(
 ) {
     TRENDING("Trending"),
     TOP_ARTISTS("Top Artists", searchQuery = "popular single songs"),
-    NEW_RELEASES("New Releases", searchQuery = "latest new songs"),
+    NEW_RELEASES("New Releases", searchQuery = "latest hindi punjabi hits"),
     BOLLYWOOD("Bollywood", searchQuery = "bollywood songs"),
     GLOBAL_POP("Global Pop", searchQuery = "pop singles"),
     INDIE("Indie", searchQuery = "indie acoustic", preferAudiusFirst = true),

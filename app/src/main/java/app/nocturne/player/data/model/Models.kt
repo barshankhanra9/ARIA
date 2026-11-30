@@ -18,7 +18,7 @@ enum class ThemeMode(val label: String) {
 
 @Serializable
 enum class PaperAccent(val label: String, val lightHex: Long, val darkHex: Long) {
-    TERRACOTTA("Terracotta", 0xFFB85332, 0xFFD97757),
+    TERRACOTTA("Terracotta", 0xFF9A3412, 0xFFD97757),
     BURNT_OCHRE("Burnt Ochre", 0xFFA66B24, 0xFFD69A4A),
     MUTED_OLIVE("Muted Olive", 0xFF566841, 0xFF839B68),
     OXBLOOD("Oxblood Ink", 0xFF8A3838, 0xFFC26464)

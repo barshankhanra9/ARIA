@@ -1,5 +1,6 @@
 package app.nocturne.player.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,15 +147,16 @@ fun OnlineSearchScreen(
                     onExecuteSearch(state.query)
                 }
             ),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = palette.accent,
-                unfocusedBorderColor = palette.divider,
+                unfocusedBorderColor = palette.inkPrimary,
                 focusedContainerColor = palette.paperElevated,
-                unfocusedContainerColor = palette.paperElevated
+                unfocusedContainerColor = palette.paperPressed
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .border(1.5.dp, palette.inkPrimary, RoundedCornerShape(0.dp))
                 .testTag("online_search_input")
         )
 
@@ -195,7 +197,7 @@ fun OnlineSearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .clickable {
                                     keyboard?.hide()
                                     onExecuteSearch(suggestion)
@@ -374,10 +376,12 @@ fun OnlineSearchScreen(
                         }
                     }
 
+                    val isMixedSources = state.tracks.map { it.effectiveProviderId() }.distinct().size > 1
                     itemsIndexed(state.tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, track ->
                         OnlineTrackListRow(
                             track = track,
                             isCurrent = track.id == currentPlayingTrackId,
+                            showProviderBadge = isMixedSources,
                             onClick = { onPlayTracks(state.tracks, idx) },
                             onToggleFavorite = { onToggleFavorite(track) },
                             onMoreClick = { onOpenContextMenu(track) },

@@ -128,6 +128,39 @@ fun OnlineHomeScreen(
         ?: trendingState.providerUsedLabel
         ?: trendingState.providerUsed?.displayName
 
+    val effectiveJumpBackInSource = remember(jumpBackInTracks, recentlyPlayed) {
+        jumpBackInTracks.ifEmpty { recentlyPlayed }
+    }
+    val showMostPlayedSection = remember(mostPlayed) {
+        hasMinimumMostPlayedTracks(mostPlayed)
+    }
+
+    val dedupedCarousels = remember(
+        recommendationsState.dailyMix,
+        recommendationsState.becauseYouListenToTracks,
+        effectiveJumpBackInSource,
+        effectiveTrendingTracks,
+        trendingState.newReleases,
+        trendingState.selectedCategory,
+        onlineSnapshot.relatedTracks,
+        mostPlayed,
+        showMostPlayedSection,
+        favorites
+    ) {
+        dedupeOnlineHomeCarousels(
+            dailyMixSource = recommendationsState.dailyMix,
+            becauseYouListenSource = recommendationsState.becauseYouListenToTracks,
+            jumpBackInSource = effectiveJumpBackInSource,
+            trendingSource = effectiveTrendingTracks,
+            newReleasesSource = trendingState.newReleases,
+            selectedCategory = trendingState.selectedCategory,
+            relatedSource = onlineSnapshot.relatedTracks,
+            mostPlayedSource = mostPlayed,
+            showMostPlayed = showMostPlayedSection,
+            favoritesSource = favorites
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -195,8 +228,8 @@ fun OnlineHomeScreen(
                     PaperCard(
                         modifier = Modifier.testTag("online_home_refresh_btn"),
                         containerColor = palette.paperElevated,
-                        cornerRadius = 8.dp,
-                        elevation = 3.dp,
+                        cornerRadius = 0.dp,
+                        elevation = 2.dp,
                         onClick = onRefreshTrending,
                         contentPadding = PaddingValues(10.dp)
                     ) {
@@ -222,7 +255,8 @@ fun OnlineHomeScreen(
                     selectedMode = PlaybackMode.ONLINE,
                     isOfflinePlaying = isOfflinePlaying,
                     isOnlinePlaying = onlineSnapshot.isPlaying,
-                    onSelectMode = onSwitchPlaybackMode
+                    onSelectMode = onSwitchPlaybackMode,
+                    activeOnlineFeedLabel = activeFeedLabel ?: "JioSaavn"
                 )
                 Spacer(Modifier.height(12.dp))
                 PaperDivider(doubleRule = true)
@@ -258,7 +292,7 @@ fun OnlineHomeScreen(
                     PaperCard(
                         modifier = Modifier.testTag("online_home_queue_btn"),
                         containerColor = palette.paperElevated,
-                        cornerRadius = 12.dp,
+                        cornerRadius = 0.dp,
                         elevation = 2.dp,
                         onClick = onOpenQueue,
                         contentPadding = PaddingValues(12.dp)
@@ -375,16 +409,16 @@ fun OnlineHomeScreen(
             }
         }
 
-        // Personalized Recommendation Shelves (Daily Mix, Because You Listen To, On Repeat, Jump Back In)
-        if (recommendationsState.dailyMix.isNotEmpty()) {
+        // Personalized Recommendation Shelves (Daily Mix, Because You Listen To, Jump Back In)
+        if (dedupedCarousels.dailyMix.isNotEmpty()) {
             item(key = "online_daily_mix") {
                 Column(modifier = Modifier.testTag("online_daily_mix_section")) {
                     OnlineTrackShelfSection(
                         eyebrow = "DAILY EDITION · 80/20 MIX",
                         title = recommendationsState.dailyMixTitle,
-                        tracks = recommendationsState.dailyMix.take(15),
+                        tracks = dedupedCarousels.dailyMix,
                         onSeeAll = null,
-                        onPlayAt = { idx -> onPlayTracks(recommendationsState.dailyMix, idx, false) },
+                        onPlayAt = { idx -> onPlayTracks(dedupedCarousels.dailyMix, idx, false) },
                         rowModifier = Modifier.testTag("online_daily_mix_carousel")
                     )
                     if (recommendationsState.dailyMixSubtitle.isNotBlank()) {
@@ -399,7 +433,7 @@ fun OnlineHomeScreen(
                     }
                 }
             }
-        } else if (recommendationsState.isLoading && (onRepeatTracks.isNotEmpty() || jumpBackInTracks.isNotEmpty())) {
+        } else if (recommendationsState.isLoading && (onRepeatTracks.isNotEmpty() || effectiveJumpBackInSource.isNotEmpty())) {
             item(key = "online_daily_mix_loading") {
                 Column {
                     EditorialSectionHeader(
@@ -413,43 +447,30 @@ fun OnlineHomeScreen(
         }
 
         if (!recommendationsState.becauseYouListenToArtist.isNullOrBlank() &&
-            recommendationsState.becauseYouListenToTracks.isNotEmpty()
+            dedupedCarousels.becauseYouListen.isNotEmpty()
         ) {
             item(key = "online_because_you_listen") {
                 OnlineTrackShelfSection(
                     eyebrow = "ARTIST SPOTLIGHT · TASTE MATCH",
                     title = "Because You Listen To ${recommendationsState.becauseYouListenToArtist}",
-                    tracks = recommendationsState.becauseYouListenToTracks.take(12),
+                    tracks = dedupedCarousels.becauseYouListen,
                     onSeeAll = null,
                     onPlayAt = { idx ->
-                        onPlayTracks(recommendationsState.becauseYouListenToTracks, idx, false)
+                        onPlayTracks(dedupedCarousels.becauseYouListen, idx, false)
                     },
                     rowModifier = Modifier.testTag("online_because_artist_carousel")
                 )
             }
         }
 
-        if (onRepeatTracks.isNotEmpty()) {
-            item(key = "online_on_repeat") {
-                OnlineTrackShelfSection(
-                    eyebrow = "INSTANT ROOM RECALL · TOP ROTATION",
-                    title = "On Repeat",
-                    tracks = onRepeatTracks.take(12),
-                    onSeeAll = { onOpenLibrarySection(OnlineLibrarySection.MOST_PLAYED) },
-                    onPlayAt = { idx -> onPlayTracks(onRepeatTracks, idx, false) },
-                    rowModifier = Modifier.testTag("online_on_repeat_carousel")
-                )
-            }
-        }
-
-        if (jumpBackInTracks.isNotEmpty()) {
+        if (dedupedCarousels.jumpBackIn.isNotEmpty()) {
             item(key = "online_jump_back_in") {
                 OnlineTrackShelfSection(
-                    eyebrow = "INSTANT ROOM RECALL · RECENT",
+                    eyebrow = "INSTANT ARCHIVE RECALL · RECENT",
                     title = "Jump Back In",
-                    tracks = jumpBackInTracks.take(12),
+                    tracks = dedupedCarousels.jumpBackIn,
                     onSeeAll = { onOpenLibrarySection(OnlineLibrarySection.RECENTLY_PLAYED) },
-                    onPlayAt = { idx -> onPlayTracks(jumpBackInTracks, idx, false) },
+                    onPlayAt = { idx -> onPlayTracks(dedupedCarousels.jumpBackIn, idx, false) },
                     rowModifier = Modifier.testTag("online_jump_back_in_carousel")
                 )
             }
@@ -458,15 +479,22 @@ fun OnlineHomeScreen(
         // Trending & Selected Category Single-Track Shelf (always shown; primary fallback for brand-new users)
         item(key = "online_trending") {
             val isDefaultTrending = trendingState.selectedCategory == OnlineDiscoveryCategory.TRENDING
-            val shelfLabel = effectiveTrendingTracks.firstOrNull()?.providerLabel?.takeIf { it.isNotBlank() }
+            val shelfLabel = dedupedCarousels.trending.firstOrNull()?.providerLabel?.takeIf { it.isNotBlank() }
                 ?: trendingState.providerUsedLabel
                 ?: trendingState.providerUsed?.displayName
             val shelfEyebrow = buildString {
-                append(if (isDefaultTrending) "TOP CHARTS" else trendingState.selectedCategory.label.uppercase())
+                append(
+                    when (trendingState.selectedCategory) {
+                        OnlineDiscoveryCategory.TRENDING -> "TOP CHARTS"
+                        OnlineDiscoveryCategory.NEW_RELEASES -> "FRESH EDITIONS"
+                        else -> trendingState.selectedCategory.label.uppercase()
+                    }
+                )
                 shelfLabel?.let { append(" · ${it.uppercase()}") }
             }
             val shelfTitle = when (trendingState.selectedCategory) {
                 OnlineDiscoveryCategory.TRENDING -> "Trending & Popular"
+                OnlineDiscoveryCategory.NEW_RELEASES -> "New Releases"
                 OnlineDiscoveryCategory.TOP_ARTISTS -> "Popular Artist Singles"
                 else -> "${trendingState.selectedCategory.label} Picks"
             }
@@ -483,10 +511,10 @@ fun OnlineHomeScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 when {
-                    (trendingState.isLoading || recommendationsState.isLoading) && effectiveTrendingTracks.isEmpty() -> {
+                    (trendingState.isLoading || recommendationsState.isLoading) && dedupedCarousels.trending.isEmpty() -> {
                         PaperSkeletonList(count = 3)
                     }
-                    effectiveTrendingTracks.isEmpty() && !trendingState.errorMessage.isNullOrBlank() -> {
+                    dedupedCarousels.trending.isEmpty() && !trendingState.errorMessage.isNullOrBlank() -> {
                         PaperEmptyState(
                             icon = Icons.Rounded.CloudOff,
                             title = "Could Not Load ${trendingState.selectedCategory.label} Feed",
@@ -495,17 +523,17 @@ fun OnlineHomeScreen(
                             onAction = onRefreshTrending
                         )
                     }
-                    effectiveTrendingTracks.isNotEmpty() -> {
+                    dedupedCarousels.trending.isNotEmpty() -> {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.testTag("online_trending_carousel")
                         ) {
-                            items(effectiveTrendingTracks.take(15), key = { it.id }) { track ->
+                            items(dedupedCarousels.trending, key = { it.id }) { track ->
                                 OnlineTrackShelfCard(
                                     track = track,
                                     onClick = {
-                                        val idx = effectiveTrendingTracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-                                        onPlayTracks(effectiveTrendingTracks, idx, false)
+                                        val idx = dedupedCarousels.trending.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+                                        onPlayTracks(dedupedCarousels.trending, idx, false)
                                     }
                                 )
                             }
@@ -515,15 +543,15 @@ fun OnlineHomeScreen(
             }
         }
 
-        // New Releases Carousel
-        if (trendingState.newReleases.isNotEmpty()) {
+        // New Releases Carousel (hidden when NEW_RELEASES chip is already driving the primary shelf)
+        if (dedupedCarousels.newReleases.isNotEmpty()) {
             item(key = "online_new_releases") {
                 OnlineTrackShelfSection(
                     eyebrow = "FRESH EDITIONS",
                     title = "New Releases",
-                    tracks = trendingState.newReleases.take(15),
+                    tracks = dedupedCarousels.newReleases,
                     onSeeAll = null,
-                    onPlayAt = { idx -> onPlayTracks(trendingState.newReleases, idx, false) },
+                    onPlayAt = { idx -> onPlayTracks(dedupedCarousels.newReleases, idx, false) },
                     rowModifier = Modifier.testTag("online_new_releases_carousel")
                 )
             }
@@ -557,50 +585,39 @@ fun OnlineHomeScreen(
         }
 
         // Related Recommendations when available from current playback
-        if (onlineSnapshot.relatedTracks.isNotEmpty()) {
+        if (dedupedCarousels.related.isNotEmpty()) {
             item(key = "online_related_recs") {
                 OnlineTrackShelfSection(
                     eyebrow = "UP NEXT & SIMILAR",
                     title = "Recommended Tracks",
-                    tracks = onlineSnapshot.relatedTracks.take(12),
+                    tracks = dedupedCarousels.related,
                     onSeeAll = null,
-                    onPlayAt = { idx -> onPlayTracks(onlineSnapshot.relatedTracks, idx, false) }
+                    onPlayAt = { idx -> onPlayTracks(dedupedCarousels.related, idx, false) }
                 )
             }
         }
 
-        if (recentlyPlayed.isNotEmpty()) {
-            item(key = "online_recent_played") {
-                OnlineTrackShelfSection(
-                    eyebrow = "STREAM FOOTPRINTS",
-                    title = "Recently Played",
-                    tracks = recentlyPlayed.take(12),
-                    onSeeAll = { onOpenLibrarySection(OnlineLibrarySection.RECENTLY_PLAYED) },
-                    onPlayAt = { idx -> onPlayTracks(recentlyPlayed, idx, false) }
-                )
-            }
-        }
-
-        if (mostPlayed.isNotEmpty()) {
+        if (dedupedCarousels.mostPlayed.isNotEmpty()) {
             item(key = "online_most_played") {
                 OnlineTrackShelfSection(
                     eyebrow = "HEAVY STREAM ROTATION",
                     title = "Most Played",
-                    tracks = mostPlayed.take(12),
+                    tracks = dedupedCarousels.mostPlayed,
                     onSeeAll = { onOpenLibrarySection(OnlineLibrarySection.MOST_PLAYED) },
-                    onPlayAt = { idx -> onPlayTracks(mostPlayed, idx, false) }
+                    onPlayAt = { idx -> onPlayTracks(dedupedCarousels.mostPlayed, idx, false) },
+                    rowModifier = Modifier.testTag("online_most_played_carousel")
                 )
             }
         }
 
-        if (favorites.isNotEmpty()) {
+        if (dedupedCarousels.favorites.isNotEmpty()) {
             item(key = "online_favorites") {
                 OnlineTrackShelfSection(
                     eyebrow = "BOOKMARKED STREAMS",
                     title = "Online Favorites",
-                    tracks = favorites.take(12),
+                    tracks = dedupedCarousels.favorites,
                     onSeeAll = { onOpenLibrarySection(OnlineLibrarySection.FAVORITES) },
-                    onPlayAt = { idx -> onPlayTracks(favorites, idx, false) }
+                    onPlayAt = { idx -> onPlayTracks(dedupedCarousels.favorites, idx, false) }
                 )
             }
         }
@@ -655,7 +672,7 @@ fun OnlineHomeScreen(
                 Spacer(Modifier.height(10.dp))
                 PaperDebossedWell(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 16.dp,
+                    cornerRadius = 0.dp,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -682,6 +699,78 @@ fun OnlineHomeScreen(
     }
 }
 
+internal data class HomeCarouselDedupeResult(
+    val dailyMix: List<OnlineTrack>,
+    val becauseYouListen: List<OnlineTrack>,
+    val jumpBackIn: List<OnlineTrack>,
+    val trending: List<OnlineTrack>,
+    val newReleases: List<OnlineTrack>,
+    val related: List<OnlineTrack>,
+    val mostPlayed: List<OnlineTrack>,
+    val favorites: List<OnlineTrack>
+)
+
+internal fun hasMinimumMostPlayedTracks(mostPlayed: List<OnlineTrack>): Boolean =
+    mostPlayed.distinctBy { it.id }.count { it.playCount > 1 } >= 4
+
+internal fun dedupeOnlineHomeCarousels(
+    dailyMixSource: List<OnlineTrack> = emptyList(),
+    becauseYouListenSource: List<OnlineTrack> = emptyList(),
+    jumpBackInSource: List<OnlineTrack> = emptyList(),
+    trendingSource: List<OnlineTrack> = emptyList(),
+    newReleasesSource: List<OnlineTrack> = emptyList(),
+    selectedCategory: OnlineDiscoveryCategory = OnlineDiscoveryCategory.TRENDING,
+    relatedSource: List<OnlineTrack> = emptyList(),
+    mostPlayedSource: List<OnlineTrack> = emptyList(),
+    showMostPlayed: Boolean = hasMinimumMostPlayedTracks(mostPlayedSource),
+    favoritesSource: List<OnlineTrack> = emptyList()
+): HomeCarouselDedupeResult {
+    val counts = mutableMapOf<String, Int>()
+    fun takeCapped(source: List<OnlineTrack>, limit: Int): List<OnlineTrack> {
+        val out = mutableListOf<OnlineTrack>()
+        val seenInRow = HashSet<String>()
+        for (item in source) {
+            if (out.size >= limit) break
+            val id = item.id.ifBlank { "${item.title}_${item.artist}" }
+            if (!seenInRow.add(id)) continue
+            val currentCount = counts[id] ?: 0
+            if (currentCount < 2) {
+                counts[id] = currentCount + 1
+                out.add(item)
+            }
+        }
+        return out
+    }
+
+    val dailyMix = takeCapped(dailyMixSource, 15)
+    val becauseYouListen = takeCapped(becauseYouListenSource, 12)
+    val jumpBackIn = takeCapped(jumpBackInSource, 12)
+    val trending = takeCapped(trendingSource, 15)
+    val newReleases = if (selectedCategory != OnlineDiscoveryCategory.NEW_RELEASES) {
+        takeCapped(newReleasesSource, 15)
+    } else {
+        emptyList()
+    }
+    val related = takeCapped(relatedSource, 12)
+    val mostPlayedList = if (showMostPlayed) {
+        takeCapped(mostPlayedSource.sortedByDescending { it.playCount }, 12)
+    } else {
+        emptyList()
+    }
+    val favs = takeCapped(favoritesSource, 12)
+
+    return HomeCarouselDedupeResult(
+        dailyMix = dailyMix,
+        becauseYouListen = becauseYouListen,
+        jumpBackIn = jumpBackIn,
+        trending = trending,
+        newReleases = newReleases,
+        related = related,
+        mostPlayed = mostPlayedList,
+        favorites = favs
+    )
+}
+
 @Composable
 private fun OnlineContinueCard(
     track: OnlineTrack,
@@ -697,8 +786,9 @@ private fun OnlineContinueCard(
             .fillMaxWidth()
             .testTag("online_continue_card"),
         containerColor = palette.paperCream,
-        elevation = 5.dp,
-        cornerRadius = 8.dp,
+        elevation = 3.dp,
+        cornerRadius = 0.dp,
+        doubleRule = true,
         onClick = onClick,
         contentPadding = PaddingValues(14.dp)
     ) {
@@ -773,7 +863,7 @@ private fun OnlineContinueCard(
             PaperCard(
                 modifier = Modifier.size(44.dp),
                 containerColor = palette.accent,
-                cornerRadius = 8.dp,
+                cornerRadius = 0.dp,
                 elevation = 2.dp
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -795,8 +885,8 @@ private fun OnlinePopularArtistCard(
             .width(124.dp)
             .testTag("online_popular_artist_${artist.id}"),
         containerColor = palette.paperElevated,
-        elevation = 3.dp,
-        cornerRadius = 14.dp,
+        elevation = 2.dp,
+        cornerRadius = 0.dp,
         onClick = onClick,
         contentPadding = PaddingValues(10.dp)
     ) {
@@ -807,7 +897,7 @@ private fun OnlinePopularArtistCard(
             PrintedArtwork(
                 trackUri = artist.thumbnailUrl,
                 customCoverUri = artist.thumbnailUrl,
-                artworkShape = ArtworkShape.VINYL_SLEEVE,
+                artworkShape = ArtworkShape.PHOTO_PRINT,
                 mattePadding = 3.dp,
                 targetSizePx = 256,
                 contentDescription = "${artist.name} portrait",
@@ -967,8 +1057,22 @@ private fun OnlineTrackShelfCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            InkStampTag(text = track.effectiveBadge(), accented = false)
+            val metaText = when {
+                track.publishedText.isNotBlank() -> track.publishedText
+                track.playCount > 0 -> "${track.playCount} plays"
+                track.album.isNotBlank() -> track.album
+                else -> "SINGLE"
+            }
+            Text(
+                text = metaText.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             if (track.durationMs > 0L) {
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = formatDuration(track.durationMs),
                     style = MaterialTheme.typography.labelSmall,
@@ -987,7 +1091,7 @@ private fun OnlineStatCell(label: String, value: String, modifier: Modifier = Mo
         modifier = modifier,
         containerColor = palette.paperElevated,
         elevation = 1.dp,
-        cornerRadius = 10.dp,
+        cornerRadius = 0.dp,
         contentPadding = PaddingValues(10.dp)
     ) {
         Text(value, style = MaterialTheme.typography.headlineSmall, color = palette.accent, fontWeight = FontWeight.Bold)

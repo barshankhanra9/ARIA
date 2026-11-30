@@ -50,8 +50,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,6 +87,7 @@ import app.nocturne.player.data.model.ThemeMode
 import app.nocturne.player.data.model.UserSettings
 import app.nocturne.player.ui.components.EditorialSectionHeader
 import app.nocturne.player.ui.components.InkStampTag
+import app.nocturne.player.ui.components.NewspaperSwitch
 import app.nocturne.player.ui.components.PaperAlertDialog
 import app.nocturne.player.ui.components.PaperCard
 import app.nocturne.player.ui.components.PaperDebossedWell
@@ -150,7 +149,8 @@ fun SettingsScreen(
                     .testTag("settings_brand_header_card"),
                 containerColor = palette.paperElevated,
                 elevation = 3.dp,
-                cornerRadius = 16.dp,
+                cornerRadius = 0.dp,
+                doubleRule = true,
                 onClick = { showAboutDialog = true },
                 contentPadding = PaddingValues(14.dp)
             ) {
@@ -164,8 +164,8 @@ fun SettingsScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(56.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, palette.divider, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(0.dp))
+                            .border(1.dp, palette.inkPrimary.copy(alpha = 0.72f), RoundedCornerShape(0.dp))
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -175,7 +175,7 @@ fun SettingsScreen(
                             color = palette.inkPrimary
                         )
                         Text(
-                            text = "Modern Paper Audio · v${BuildConfig.VERSION_NAME}",
+                            text = "The Aria Chronicle · v${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.inkSecondary
                         )
@@ -185,9 +185,13 @@ fun SettingsScreen(
             }
         }
 
-        // 1. AUDIO & EQUALIZER
+        // 1. AUDIO & EQUALIZER (keep at LazyColumn index 1 for CUJ tests)
         item {
-            SettingsCategoryCard(title = "Audio & Processing", icon = Icons.Rounded.Equalizer) {
+            SettingsCategoryCard(
+                title = "Audio & Processing",
+                icon = Icons.Rounded.Equalizer,
+                sectionLabel = "SEC. A · AUDIO"
+            ) {
                 TactilePaperButton(
                     text = "Open Equalizer & Audio Effects",
                     icon = Icons.Rounded.Tune,
@@ -195,7 +199,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().testTag("open_eq_btn")
                 )
                 Spacer(Modifier.height(10.dp))
-                PaperDebossedWell(cornerRadius = 10.dp, contentPadding = PaddingValues(10.dp)) {
+                PaperDebossedWell(cornerRadius = 0.dp, contentPadding = PaddingValues(10.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("LIVE ENGINE OUTPUT", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                         Text(
@@ -217,9 +221,13 @@ fun SettingsScreen(
             }
         }
 
-        // 2. APPEARANCE
+        // 2. APPEARANCE (keep at LazyColumn index 2 for CUJ tests)
         item {
-            SettingsCategoryCard(title = "Paper Appearance", icon = Icons.Rounded.Palette) {
+            SettingsCategoryCard(
+                title = "Paper Appearance",
+                icon = Icons.Rounded.Palette,
+                sectionLabel = "SEC. B · INK"
+            ) {
                 Text("THEME SURFACE", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,7 +316,11 @@ fun SettingsScreen(
 
         // 3. PLAYBACK & GESTURES
         item {
-            SettingsCategoryCard(title = "Playback & Gestures", icon = Icons.Rounded.PlayCircle) {
+            SettingsCategoryCard(
+                title = "Playback & Gestures",
+                icon = Icons.Rounded.PlayCircle,
+                sectionLabel = "SEC. C · DECK"
+            ) {
                 SettingsSwitchRow(
                     title = "Respect Audio Focus",
                     subtitle = "Pause or duck when navigation or calls speak",
@@ -389,7 +401,11 @@ fun SettingsScreen(
 
         // 4. LIBRARY & FOLDERS
         item {
-            SettingsCategoryCard(title = "Library & Storage", icon = Icons.Rounded.CreateNewFolder) {
+            SettingsCategoryCard(
+                title = "Library & Storage",
+                icon = Icons.Rounded.CreateNewFolder,
+                sectionLabel = "SEC. D · VAULT"
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TactilePaperButton(text = "Add Folder", icon = Icons.Rounded.CreateNewFolder, onClick = onPickMusicFolder, modifier = Modifier.weight(1f))
                     TactilePaperButton(text = "Rescan", icon = Icons.Rounded.Refresh, onClick = onRescanLibrary, modifier = Modifier.weight(1f), filled = false)
@@ -511,7 +527,8 @@ fun SettingsScreen(
             PaperCard(
                 containerColor = palette.paperElevated,
                 elevation = 3.dp,
-                cornerRadius = 16.dp,
+                cornerRadius = 0.dp,
+                doubleRule = true,
                 contentPadding = PaddingValues(16.dp),
                 onClick = onOpenStreamingConfig,
                 modifier = Modifier
@@ -531,13 +548,20 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Streaming & Remote Config",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = palette.inkPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Streaming & Remote Config",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            InkStampTag(text = "SEC. E", accented = false)
+                        }
                         Text(
                             text = subtitleText,
                             style = MaterialTheme.typography.bodySmall,
@@ -559,7 +583,11 @@ fun SettingsScreen(
 
         // 5b. AUDIO STREAMING & DOWNLOAD QUALITY
         item {
-            SettingsCategoryCard(title = "Streaming & Download Quality", icon = Icons.Rounded.GraphicEq) {
+            SettingsCategoryCard(
+                title = "Streaming & Download Quality",
+                icon = Icons.Rounded.GraphicEq,
+                sectionLabel = "SEC. B · QUALITY"
+            ) {
                 Text(
                     text = "Applied to JioSaavn (96 / 160 / 320 kbps) and YouTube / Piped streams based on your active network connection.",
                     style = MaterialTheme.typography.bodySmall,
@@ -630,7 +658,11 @@ fun SettingsScreen(
 
         // 5c. NEWSPRINT HOME SCREEN WIDGETS
         item {
-            SettingsCategoryCard(title = "Newsprint Home Widgets", icon = Icons.Rounded.Newspaper) {
+            SettingsCategoryCard(
+                title = "Newsprint Home Widgets",
+                icon = Icons.Rounded.Newspaper,
+                sectionLabel = "SEC. F · WIDGETS"
+            ) {
                 SettingsSwitchRow(
                     title = "Sharp Newsprint Corners",
                     subtitle = "Use square cut-paper corners instead of rounded widget cards",
@@ -679,7 +711,11 @@ fun SettingsScreen(
 
         // 6. BACKUP, PRIVACY & ABOUT
         item {
-            SettingsCategoryCard(title = "Backup & Information", icon = Icons.Rounded.Info) {
+            SettingsCategoryCard(
+                title = "Backup & Information",
+                icon = Icons.Rounded.Info,
+                sectionLabel = "SEC. G · COLOPHON"
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TactilePaperButton(
                         text = "Export Backup",
@@ -714,8 +750,8 @@ fun SettingsScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .border(0.5.dp, palette.divider, RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(0.dp))
+                            .border(0.8.dp, palette.inkPrimary.copy(alpha = 0.72f), RoundedCornerShape(0.dp))
                     )
                     Spacer(Modifier.width(8.dp))
                     Text("About ARIA (${BuildConfig.VERSION_NAME})", color = palette.inkPrimary)
@@ -772,8 +808,8 @@ fun SettingsScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(76.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, palette.divider, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(0.dp))
+                            .border(1.dp, palette.inkPrimary.copy(alpha = 0.72f), RoundedCornerShape(0.dp))
                     )
                     Text(
                         text = "Version ${BuildConfig.VERSION_NAME}\nA tactile offline & streaming music journal powered by AndroidX Media3.",
@@ -821,10 +857,9 @@ fun EqualizerAndAudioFxDialog(
                 Text("AUDIO ENGINE & FX", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                 Text("Equalizer & Processing", style = MaterialTheme.typography.headlineSmall, color = palette.inkPrimary)
             }
-            Switch(
+            NewspaperSwitch(
                 checked = settings.eqEnabled,
-                onCheckedChange = { on -> onUpdateSettings { it.copy(eqEnabled = on) } },
-                colors = SwitchDefaults.colors(checkedTrackColor = palette.accent)
+                onCheckedChange = { on -> onUpdateSettings { it.copy(eqEnabled = on) } }
             )
         }
 
@@ -838,7 +873,7 @@ fun EqualizerAndAudioFxDialog(
         ) {
             // Honest Device Capability & Output Status Card
             item {
-                PaperDebossedWell(cornerRadius = 14.dp, contentPadding = PaddingValues(14.dp)) {
+                PaperDebossedWell(cornerRadius = 0.dp, contentPadding = PaddingValues(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("HARDWARE & ENGINE STATUS", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                         Text(
@@ -1052,6 +1087,7 @@ fun EqualizerAndAudioFxDialog(
 private fun SettingsCategoryCard(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    sectionLabel: String? = null,
     content: @Composable () -> Unit
 ) {
     val palette = AriaPaperTheme.palette
@@ -1059,13 +1095,28 @@ private fun SettingsCategoryCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = palette.paperElevated,
         elevation = 3.dp,
-        cornerRadius = 16.dp,
+        cornerRadius = 0.dp,
+        doubleRule = sectionLabel != null,
         contentPadding = PaddingValues(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(icon, null, tint = palette.accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = palette.inkPrimary)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = palette.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!sectionLabel.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                InkStampTag(text = sectionLabel, accented = false)
+            }
         }
         Spacer(Modifier.height(10.dp))
         PaperDivider()
@@ -1095,14 +1146,9 @@ private fun SettingsSwitchRow(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
         }
         Spacer(Modifier.width(10.dp))
-        Switch(
+        NewspaperSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.onAccent,
-                checkedTrackColor = palette.accent,
-                uncheckedTrackColor = palette.paperPressed
-            )
+            onCheckedChange = onCheckedChange
         )
     }
 }

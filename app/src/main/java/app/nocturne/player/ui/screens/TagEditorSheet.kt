@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -223,9 +224,10 @@ fun TagEditorScreen(
                 label = { Text("Lyrics / LRC") },
                 minLines = 4,
                 maxLines = 8,
+                shape = RoundedCornerShape(0.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = palette.accent,
-                    unfocusedBorderColor = palette.divider
+                    unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -295,9 +297,10 @@ private fun TagField(
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(0.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = palette.accent,
-            unfocusedBorderColor = palette.divider
+            unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f)
         ),
         modifier = modifier
     )

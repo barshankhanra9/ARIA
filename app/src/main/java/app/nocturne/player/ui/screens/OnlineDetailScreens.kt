@@ -128,6 +128,7 @@ fun OnlineArtistDetailScreen(
                             PaperCard(
                                 containerColor = palette.paperCream,
                                 elevation = 4.dp,
+                                doubleRule = true,
                                 contentPadding = PaddingValues(14.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -323,6 +324,7 @@ fun OnlineAlbumDetailScreen(
                                 PaperCard(
                                     containerColor = palette.paperCream,
                                     elevation = 4.dp,
+                                    doubleRule = true,
                                     contentPadding = PaddingValues(14.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {

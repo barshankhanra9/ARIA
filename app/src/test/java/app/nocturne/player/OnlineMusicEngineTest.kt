@@ -24,6 +24,7 @@ import app.nocturne.player.data.model.OnlineAlbumPage
 import app.nocturne.player.data.model.OnlineArtistPage
 import app.nocturne.player.data.model.OnlineArtistSummary
 import app.nocturne.player.data.model.OnlineAudioStream
+import app.nocturne.player.data.model.OnlineDiscoveryCategory
 import app.nocturne.player.data.model.OnlineProviderType
 import app.nocturne.player.data.model.OnlineSearchFilter
 import app.nocturne.player.data.model.OnlineSearchPage
@@ -44,6 +45,8 @@ import app.nocturne.player.data.online.RemoteConfigValidator
 import app.nocturne.player.data.online.StreamQualitySelector
 import app.nocturne.player.data.online.StreamResolutionCache
 import app.nocturne.player.data.prefs.SettingsRepository
+import app.nocturne.player.ui.screens.dedupeOnlineHomeCarousels
+import app.nocturne.player.ui.screens.hasMinimumMostPlayedTracks
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -1661,6 +1664,165 @@ class OnlineMusicEngineTest {
             runCatching { healthyServer.shutdown() }
         }
     }
+
+    @Test
+    fun jioSaavnProvider_fetchNewReleasesAndCuratedPlaylists_useRealQueriesAndPreserveTrueListIds() = runTest {
+        val server = MockWebServer()
+        val recordedPaths = mutableListOf<String>()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                recordedPaths += path
+                return when {
+                    path.startsWith("/search/songs") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "data": {
+                            "results": [
+                              {
+                                "id": "song_old",
+                                "name": "Classic Breeze",
+                                "duration": "220",
+                                "year": "2021",
+                                "language": "hindi",
+                                "artists": {"primary": [{"id": "a1", "name": "Artist One"}]},
+                                "image": [{"quality": "500x500", "url": "https://c.saavncdn.com/1/old-500x500.jpg"}]
+                              },
+                              {
+                                "id": "song_new",
+                                "name": "Fresh Monsoon",
+                                "duration": "195",
+                                "year": "2026",
+                                "language": "punjabi",
+                                "artists": {"primary": [{"id": "a2", "name": "Artist Two"}]},
+                                "image": [{"quality": "150x150", "url": "https://c.saavncdn.com/2/new-150x150.jpg"}]
+                              },
+                              {
+                                "id": "song_mix",
+                                "name": "1 Hour Nonstop Bollywood Jukebox",
+                                "duration": "3600",
+                                "year": "2026",
+                                "language": "hindi",
+                                "artists": {"primary": [{"id": "a3", "name": "DJ Mix"}]}
+                              }
+                            ]
+                          }
+                        }
+                        """.trimIndent()
+                    )
+                    path.startsWith("/search/playlists") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "data": {
+                            "results": [
+                              {
+                                "listid": "pl_12345",
+                                "listname": "Trending &amp; Fresh India",
+                                "subtitle": "Editorial Desk",
+                                "perma_url": "https://www.jiosaavn.com/featured/trending/pl_12345",
+                                "image": [{"quality": "150x150", "url": "https://c.saavncdn.com/pl/pl1-150x150.jpg"}],
+                                "more_info": { "list_count": "24" }
+                              },
+                              {
+                                "id": "pl_67890",
+                                "name": "Punjabi Drive Hits",
+                                "type": "playlist",
+                                "songCount": 18,
+                                "url": "https://www.jiosaavn.com/featured/punjabi-drive/pl_67890",
+                                "image": [{"quality": "500x500", "url": "https://c.saavncdn.com/pl/pl2-500x500.jpg"}]
+                              }
+                            ]
+                          }
+                        }
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val baseUrl = server.url("").toString().trimEnd('/')
+            val provider = JioSaavnProvider(
+                client = OkHttpClient(),
+                baseUrlsOverride = listOf(baseUrl)
+            )
+
+            val releases = provider.fetchNewReleases()
+            val songQueries = recordedPaths.filter { it.startsWith("/search/songs") }
+            assertTrue(songQueries.isNotEmpty())
+            assertFalse(songQueries.any { it.contains("query=Releases", ignoreCase = true) || it.contains("query=New%20Releases", ignoreCase = true) })
+            assertEquals(listOf("song_new", "song_old"), releases.map { it.sourceId })
+            assertEquals("Punjabi · 2026", releases.first().publishedText)
+
+            val curated = provider.fetchCuratedPlaylists()
+            assertEquals(2, curated.size)
+            assertEquals("pl_12345", curated[0].id)
+            assertEquals("pl_12345", curated[0].navigationTarget())
+            assertEquals("Trending & Fresh India", curated[0].title)
+            assertEquals(24, curated[0].trackCount)
+            assertEquals("https://c.saavncdn.com/pl/pl1-500x500.jpg", curated[0].thumbnailUrl)
+            assertTrue(curated[0].isPlaylist)
+
+            assertEquals("pl_67890", curated[1].id)
+            assertEquals("Punjabi Drive Hits", curated[1].title)
+            assertEquals(18, curated[1].trackCount)
+            assertEquals(OnlineDiscoveryCategory.NEW_RELEASES.searchQuery, "latest hindi punjabi hits")
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun onlineHomeDeduplication_capsAppearancesAtTwoAndGatesMostPlayedOnFourMultiPlayTracks() {
+        val t1 = sampleTrack("s1", title = "Song 1").copy(playCount = 5)
+        val t2 = sampleTrack("s2", title = "Song 2").copy(playCount = 4)
+        val t3 = sampleTrack("s3", title = "Song 3").copy(playCount = 3)
+        val t4 = sampleTrack("s4", title = "Song 4").copy(playCount = 2)
+        val singlePlay = sampleTrack("s5", title = "Song 5").copy(playCount = 1)
+
+        // Fewer than 4 distinct tracks with playCount > 1 -> Most Played stays hidden
+        assertFalse(hasMinimumMostPlayedTracks(listOf(t1, t1, t2, t3, singlePlay)))
+        // 4 distinct tracks with playCount > 1 -> Most Played becomes visible
+        assertTrue(hasMinimumMostPlayedTracks(listOf(t1, t2, t3, t4, singlePlay)))
+
+        // Track t1 placed in 5 carousels -> appears at most 2 times across Home
+        val deduped = dedupeOnlineHomeCarousels(
+            dailyMixSource = listOf(t1, t2),
+            becauseYouListenSource = listOf(t1, t3),
+            jumpBackInSource = listOf(t1, t4),
+            trendingSource = listOf(t1, t5WithId("s6")),
+            newReleasesSource = listOf(t1, t5WithId("s7")),
+            mostPlayedSource = listOf(t1, t2, t3, t4)
+        )
+
+        val allIds = (
+            deduped.dailyMix +
+                deduped.becauseYouListen +
+                deduped.jumpBackIn +
+                deduped.trending +
+                deduped.newReleases +
+                deduped.mostPlayed
+            ).map { it.id }
+
+        assertEquals(2, allIds.count { it == t1.id })
+        assertTrue(deduped.dailyMix.contains(t1))
+        assertTrue(deduped.becauseYouListen.contains(t1))
+        assertFalse(deduped.jumpBackIn.contains(t1))
+        assertFalse(deduped.trending.contains(t1))
+        assertFalse(deduped.newReleases.contains(t1))
+        assertFalse(deduped.mostPlayed.contains(t1))
+
+        // When NEW_RELEASES chip is active, secondary newReleases shelf is suppressed
+        val whenNewReleasesTab = dedupeOnlineHomeCarousels(
+            trendingSource = listOf(t2),
+            newReleasesSource = listOf(t3),
+            selectedCategory = OnlineDiscoveryCategory.NEW_RELEASES
+        )
+        assertTrue(whenNewReleasesTab.newReleases.isEmpty())
+    }
+
+    private fun t5WithId(id: String): OnlineTrack = sampleTrack(id, title = "Track $id")
 
     private fun sampleTrack(
         sourceId: String,

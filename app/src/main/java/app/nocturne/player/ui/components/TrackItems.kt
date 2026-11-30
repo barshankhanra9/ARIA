@@ -77,8 +77,8 @@ fun TrackListRow(
             .fillMaxWidth()
             .testTag("track_row_${track.id}"),
         containerColor = if (isCurrent) palette.paperCream else palette.paperElevated,
-        elevation = if (isCurrent) 5.dp else 2.dp,
-        cornerRadius = 13.dp,
+        elevation = if (isCurrent) 3.dp else 1.dp,
+        cornerRadius = 0.dp,
         selected = isSelected || isCurrent,
         onClick = onClick,
         onLongClick = onLongClick,
@@ -102,14 +102,13 @@ fun TrackListRow(
                     folderPath = track.folderPath,
                     preferFolderCover = preferFolderCover,
                     modifier = Modifier.size(52.dp),
-                    mattePadding = 3.dp,
+                    mattePadding = 2.dp,
                     targetSizePx = 192
                 )
                 if (isCurrent) {
                     Box(
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(4.dp))
                             .background(palette.inkPrimary.copy(alpha = 0.52f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -197,8 +196,8 @@ fun TrackGridCard(
     PaperCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = if (isCurrent) palette.paperCream else palette.paperElevated,
-        elevation = if (isCurrent) 5.dp else 3.dp,
-        cornerRadius = 14.dp,
+        elevation = if (isCurrent) 3.dp else 1.dp,
+        cornerRadius = 0.dp,
         selected = isSelected || isCurrent,
         onClick = onClick,
         onLongClick = onLongClick,
@@ -213,7 +212,7 @@ fun TrackGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f),
-                mattePadding = 4.dp,
+                mattePadding = 3.dp,
                 targetSizePx = 320
             )
             IconButton(
@@ -222,8 +221,8 @@ fun TrackGridCard(
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
                     .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(palette.paperElevated.copy(alpha = 0.85f))
+                    .clip(RoundedCornerShape(0.dp))
+                    .background(palette.paperElevated.copy(alpha = 0.9f))
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
@@ -342,7 +341,7 @@ private fun SheetActionItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -373,8 +372,9 @@ fun AddToPlaylistDialog(
                     onValueChange = { newName = it },
                     label = { Text("New playlist title") },
                     singleLine = true,
+                    shape = RoundedCornerShape(0.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.accent,
+                        focusedBorderColor = palette.inkPrimary,
                         unfocusedBorderColor = palette.divider
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -396,7 +396,7 @@ fun AddToPlaylistDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .clickable {
                                         onSelectPlaylist(pl.id)
                                         onDismiss()

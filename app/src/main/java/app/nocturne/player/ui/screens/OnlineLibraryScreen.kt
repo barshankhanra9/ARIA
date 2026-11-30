@@ -143,7 +143,7 @@ fun OnlineLibraryScreen(
         when (section) {
             OnlineLibrarySection.DOWNLOADS -> {
                 PaperDebossedWell(
-                    cornerRadius = 12.dp,
+                    cornerRadius = 0.dp,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -333,6 +333,9 @@ fun OnlineLibraryScreen(
                     )
                 } else {
                     val tracksFromHistory = remember(history) { history.map { it.track } }
+                    val isMixedHistory = remember(tracksFromHistory) {
+                        tracksFromHistory.map { it.effectiveProviderId() }.distinct().size > 1
+                    }
                     val timeFmt = remember { SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TactilePaperButton(
@@ -369,7 +372,8 @@ fun OnlineLibraryScreen(
                                     onToggleFavorite = { onToggleFavorite(entry.track) },
                                     onMoreClick = { onOpenContextMenu(entry.track) },
                                     downloadState = downloadStates[entry.track.id],
-                                    onDownloadClick = onDownloadTrack?.let { cb -> { cb(entry.track) } }
+                                    onDownloadClick = onDownloadTrack?.let { cb -> { cb(entry.track) } },
+                                    showProviderBadge = isMixedHistory
                                 )
                             }
                         }
@@ -598,6 +602,9 @@ private fun OnlineTrackCollectionBody(
             )
         }
         Spacer(Modifier.height(10.dp))
+        val isMixedSources = remember(tracks) {
+            tracks.map { it.effectiveProviderId() }.distinct().size > 1
+        }
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 24.dp)
@@ -610,7 +617,8 @@ private fun OnlineTrackCollectionBody(
                     onToggleFavorite = { onToggleFavorite(track) },
                     onMoreClick = { onOpenContextMenu(track) },
                     downloadState = downloadStates[track.id],
-                    onDownloadClick = onDownloadTrack?.let { cb -> { cb(track) } }
+                    onDownloadClick = onDownloadTrack?.let { cb -> { cb(track) } },
+                    showProviderBadge = isMixedSources
                 )
             }
         }

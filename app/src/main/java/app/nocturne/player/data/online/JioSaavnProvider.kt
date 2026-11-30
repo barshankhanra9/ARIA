@@ -185,36 +185,71 @@ class JioSaavnProvider(
 
     suspend fun fetchNewReleases(): List<OnlineTrack> = withContext(Dispatchers.IO) {
         val cfg = currentConfig()
-        val resp = executeConfiguredOrPath(
-            operation = OperationType.SEARCH,
-            template = cfg?.routes?.searchSongs,
-            variables = mapOf("query" to "new releases", "page" to "1", "limit" to "16"),
-            fallbackPath = "/search/songs?query=${Uri.encode("new releases")}&page=1&limit=16"
-        )
-        extractResultsArray(resp.body, cfg?.mapping?.resultsPath)
-            .mapNotNull { it.asObjectOrNull()?.let(::parseSongItem) }
+        val rawTracks = if (cfg?.routes?.searchSongs != null) {
+            val resp = executeConfiguredOrPath(
+                operation = OperationType.SEARCH,
+                template = cfg.routes.searchSongs,
+                variables = mapOf("query" to "latest hindi hits", "page" to "1", "limit" to "16"),
+                fallbackPath = "/search/songs?query=${Uri.encode("latest hindi hits")}&page=1&limit=16"
+            )
+            extractResultsArray(resp.body, cfg.mapping?.resultsPath)
+                .mapNotNull { it.asObjectOrNull()?.let(::parseSongItem) }
+        } else {
+            val queries = listOf("latest hindi hits", "new punjabi songs", "latest bollywood songs")
+            coroutineScope {
+                queries.map { q ->
+                    async {
+                        runCatching {
+                            val resp = executeRawWithFallback(
+                                OperationType.SEARCH,
+                                "/search/songs?query=${Uri.encode(q)}&page=1&limit=10"
+                            )
+                            extractResultsArray(resp.body, cfg?.mapping?.resultsPath)
+                                .mapNotNull { it.asObjectOrNull()?.let(::parseSongItem) }
+                        }.getOrDefault(emptyList())
+                    }
+                }.flatMap { it.await() }
+            }
+        }
+        val yearRegex = Regex("""\b(19|20)\d{2}\b""")
+        OnlineProviderManager.deduplicateTracks(rawTracks)
+            .filter { OnlineProviderManager.isSingleTrackCandidate(it) }
+            .sortedByDescending { track ->
+                yearRegex.find(track.publishedText)?.value?.toIntOrNull() ?: 0
+            }
+            .take(18)
     }
 
     suspend fun fetchCuratedPlaylists(): List<OnlineAlbumSummary> = withContext(Dispatchers.IO) {
         val cfg = currentConfig()
-        val playlistAttempt = runCatching {
-            val resp = executeRawWithFallback(
-                OperationType.SEARCH,
-                "/search/playlists?query=${Uri.encode("trending top charts")}&page=1&limit=12"
-            )
-            extractResultsArray(resp.body, cfg?.mapping?.resultsPath)
-                .mapNotNull { it.asObjectOrNull()?.let { obj -> parseAlbumItem(obj, isPlaylistHint = true) } }
-        }.getOrDefault(emptyList())
-        if (playlistAttempt.isNotEmpty()) return@withContext playlistAttempt
+        val queries = listOf("trending top charts", "top hits bollywood punjabi")
+        val collected = mutableListOf<OnlineAlbumSummary>()
+        for (q in queries) {
+            val batch = runCatching {
+                val resp = executeRawWithFallback(
+                    OperationType.SEARCH,
+                    "/search/playlists?query=${Uri.encode(q)}&page=1&limit=12"
+                )
+                extractResultsArray(resp.body, cfg?.mapping?.resultsPath)
+                    .mapNotNull { it.asObjectOrNull()?.let { obj -> parseAlbumItem(obj, isPlaylistHint = true) } }
+            }.getOrDefault(emptyList())
+            collected.addAll(batch)
+            if (collected.distinctBy { it.id }.size >= 8) break
+        }
+        val distinctPlaylists = collected
+            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            .distinctBy { it.id }
+        if (distinctPlaylists.isNotEmpty()) return@withContext distinctPlaylists
 
         val albumResp = executeConfiguredOrPath(
             operation = OperationType.SEARCH,
             template = cfg?.routes?.searchAlbums,
-            variables = mapOf("query" to "top charts", "page" to "1", "limit" to "12"),
-            fallbackPath = "/search/albums?query=${Uri.encode("top charts")}&page=1&limit=12"
+            variables = mapOf("query" to "top hits", "page" to "1", "limit" to "12"),
+            fallbackPath = "/search/albums?query=${Uri.encode("top hits")}&page=1&limit=12"
         )
         extractResultsArray(albumResp.body, cfg?.mapping?.resultsPath)
             .mapNotNull { it.asObjectOrNull()?.let { obj -> parseAlbumItem(obj) } }
+            .distinctBy { it.id }
     }
 
     suspend fun fetchSongSuggestions(songId: String, limit: Int = 10): List<OnlineTrack> =
@@ -501,7 +536,9 @@ class JioSaavnProvider(
             dataObj?.str("type").equals("playlist", ignoreCase = true)
 
         return OnlineAlbumPage(
-            id = dataObj?.str("id")?.takeIf { it.isNotBlank() } ?: requestedId,
+            id = dataObj?.str("id")?.takeIf { it.isNotBlank() }
+                ?: dataObj?.str("listid")?.takeIf { it.isNotBlank() }
+                ?: requestedId,
             title = decodeHtmlEntities(
                 dataObj?.str("name")
                     ?: dataObj?.str("title")
@@ -649,6 +686,10 @@ class JioSaavnProvider(
             parsedStreamsCache.put(id, streams)
         }
 
+        val year = obj.str("year")?.trim().orEmpty()
+        val lang = obj.str("language")?.trim()?.replaceFirstChar { it.uppercase() }.orEmpty()
+        val publishedMeta = listOf(lang, year).filter { it.isNotBlank() }.joinToString(" · ")
+
         return OnlineTrack(
             id = OnlineTrack.canonicalId(providerId, id),
             sourceId = id,
@@ -664,7 +705,7 @@ class JioSaavnProvider(
             durationMs = if (durationSec > 0L) durationSec * 1000L else 0L,
             thumbnailUrl = thumb,
             viewCount = parseFlexibleLong(obj["playCount"]),
-            publishedText = obj.str("year").orEmpty(),
+            publishedText = publishedMeta,
             isLive = false,
             providerId = providerId,
             saavnEncryptedUrl = saavnEncryptedUrl
@@ -672,24 +713,35 @@ class JioSaavnProvider(
     }
 
     private fun parseAlbumItem(obj: JsonObject, isPlaylistHint: Boolean = false): OnlineAlbumSummary? {
-        val id = obj.str("id")?.takeIf { it.isNotBlank() } ?: return null
+        val id = (obj.str("id") ?: obj.str("listid") ?: obj.str("playlistId"))
+            ?.takeIf { it.isNotBlank() } ?: return null
         val url = obj.str("url") ?: obj.str("perma_url") ?: id
         val typeStr = obj.str("type").orEmpty()
         val isPlaylist = isPlaylistHint ||
             typeStr.equals("playlist", ignoreCase = true) ||
             url.contains("/featured/", ignoreCase = true) ||
-            url.contains("/playlist", ignoreCase = true)
+            url.contains("/playlist", ignoreCase = true) ||
+            obj.str("listid") != null
+        val rawTitle = obj.str("name") ?: obj.str("title") ?: obj.str("listname")
+        val resolvedTitle = decodeHtmlEntities(rawTitle ?: if (isPlaylist) "Playlist" else "Album")
+        if (resolvedTitle.isBlank()) return null
+        val moreInfo = obj["more_info"] as? JsonObject
+        val trackCount = (obj["songCount"]
+            ?: obj["song_count"]
+            ?: obj["list_count"]
+            ?: obj["count"]
+            ?: obj["total"]
+            ?: moreInfo?.get("song_count")
+            ?: moreInfo?.get("list_count")).extractIntSafe() ?: 0
         return OnlineAlbumSummary(
             id = id,
-            title = decodeHtmlEntities(
-                obj.str("name") ?: obj.str("title") ?: obj.str("listname") ?: if (isPlaylist) "Playlist" else "Album"
-            ),
+            title = resolvedTitle,
             artist = decodeHtmlEntities(
                 extractPrimaryArtists(obj).ifBlank { obj.str("subtitle").orEmpty() }.ifBlank { displayName }
             ),
             url = url,
             thumbnailUrl = pickBestImageUrl(obj["image"]),
-            trackCount = obj.int("songCount") ?: obj.int("list_count") ?: 0,
+            trackCount = trackCount,
             providerType = OnlineProviderType.JIOSAAVN,
             providerId = providerId,
             isPlaylist = isPlaylist

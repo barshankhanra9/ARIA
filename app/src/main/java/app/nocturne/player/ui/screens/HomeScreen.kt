@@ -108,7 +108,8 @@ fun HomeScreen(
     onResetSections: () -> Unit,
     playbackMode: PlaybackMode = PlaybackMode.OFFLINE,
     isOnlinePlaying: Boolean = false,
-    onSwitchPlaybackMode: (PlaybackMode) -> Unit = {}
+    onSwitchPlaybackMode: (PlaybackMode) -> Unit = {},
+    activeOnlineFeedLabel: String = "JioSaavn"
 ) {
     val palette = AriaPaperTheme.palette
     var showCustomizeSheet by remember { mutableStateOf(false) }
@@ -200,8 +201,8 @@ fun HomeScreen(
                     PaperCard(
                         modifier = Modifier.testTag("home_customize_btn"),
                         containerColor = palette.paperElevated,
-                        cornerRadius = 8.dp,
-                        elevation = 3.dp,
+                        cornerRadius = 0.dp,
+                        elevation = 2.dp,
                         onClick = { showCustomizeSheet = true },
                         contentPadding = PaddingValues(10.dp)
                     ) {
@@ -219,7 +220,8 @@ fun HomeScreen(
                     selectedMode = playbackMode,
                     isOfflinePlaying = playback.isPlaying,
                     isOnlinePlaying = isOnlinePlaying,
-                    onSelectMode = onSwitchPlaybackMode
+                    onSelectMode = onSwitchPlaybackMode,
+                    activeOnlineFeedLabel = activeOnlineFeedLabel
                 )
                 Spacer(Modifier.height(12.dp))
                 PaperDivider(doubleRule = true)
@@ -250,7 +252,7 @@ fun HomeScreen(
                     PaperCard(
                         modifier = Modifier.testTag("home_search_btn"),
                         containerColor = palette.paperElevated,
-                        cornerRadius = 12.dp,
+                        cornerRadius = 0.dp,
                         elevation = 2.dp,
                         onClick = onOpenSearch,
                         contentPadding = PaddingValues(12.dp)
@@ -646,8 +648,9 @@ private fun ContinueListeningCard(
             .fillMaxWidth()
             .testTag("continue_listening_card"),
         containerColor = palette.paperCream,
-        elevation = 5.dp,
-        cornerRadius = 8.dp,
+        elevation = 3.dp,
+        cornerRadius = 0.dp,
+        doubleRule = true,
         onClick = onClick,
         contentPadding = PaddingValues(if (compact) 12.dp else 14.dp)
     ) {
@@ -710,7 +713,7 @@ private fun ContinueListeningCard(
             PaperCard(
                 modifier = Modifier.size(44.dp),
                 containerColor = palette.accent,
-                cornerRadius = 8.dp,
+                cornerRadius = 0.dp,
                 elevation = 2.dp
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -814,7 +817,7 @@ private fun ListeningStatsJournalCard(library: LibraryDerivedState, compact: Boo
         Spacer(Modifier.height(10.dp))
         PaperDebossedWell(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 16.dp,
+            cornerRadius = 0.dp,
             contentPadding = PaddingValues(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -848,7 +851,7 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
         modifier = modifier,
         containerColor = palette.paperElevated,
         elevation = 1.dp,
-        cornerRadius = 10.dp,
+        cornerRadius = 0.dp,
         contentPadding = PaddingValues(10.dp)
     ) {
         Text(value, style = MaterialTheme.typography.headlineSmall, color = palette.accent, fontWeight = FontWeight.Bold)

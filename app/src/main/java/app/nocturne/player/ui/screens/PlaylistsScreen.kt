@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -325,6 +326,7 @@ fun PlaylistsScreen(
                             modifier = Modifier.width(156.dp),
                             containerColor = palette.paperCream,
                             elevation = 3.dp,
+                            doubleRule = true,
                             onClick = { onSelectTarget(PlaylistViewTarget.Smart(type)) },
                             contentPadding = PaddingValues(10.dp)
                         ) {
@@ -405,7 +407,8 @@ fun PlaylistsScreen(
                         onValueChange = { name = it },
                         label = { Text("Playlist title") },
                         singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = palette.accent, unfocusedBorderColor = palette.divider),
+                        shape = RoundedCornerShape(0.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = palette.accent, unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f)),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -413,7 +416,8 @@ fun PlaylistsScreen(
                         onValueChange = { desc = it },
                         label = { Text("Journal note (optional)") },
                         singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = palette.accent, unfocusedBorderColor = palette.divider),
+                        shape = RoundedCornerShape(0.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = palette.accent, unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f)),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -445,6 +449,8 @@ fun PlaylistsScreen(
                         onValueChange = { name = it },
                         label = { Text("Playlist title") },
                         singleLine = true,
+                        shape = RoundedCornerShape(0.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = palette.accent, unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f)),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -452,6 +458,8 @@ fun PlaylistsScreen(
                         onValueChange = { desc = it },
                         label = { Text("Journal note") },
                         singleLine = true,
+                        shape = RoundedCornerShape(0.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = palette.accent, unfocusedBorderColor = palette.inkPrimary.copy(alpha = 0.72f)),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

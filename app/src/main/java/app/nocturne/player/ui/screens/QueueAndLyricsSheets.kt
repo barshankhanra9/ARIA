@@ -70,6 +70,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -261,9 +263,10 @@ fun QueueManagementSheet(
                     onValueChange = { playlistName = it },
                     label = { Text("Playlist name") },
                     singleLine = true,
+                    shape = RoundedCornerShape(0.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = palette.accent,
-                        unfocusedBorderColor = palette.divider
+                        unfocusedBorderColor = palette.inkPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -370,7 +373,7 @@ fun LyricsReaderDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    cornerRadius = 12.dp,
+                    cornerRadius = 0.dp,
                     contentPadding = PaddingValues(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -423,12 +426,13 @@ fun LyricsReaderDialog(
                     OutlinedTextField(
                         value = draftLyrics,
                         onValueChange = { draftLyrics = it },
+                        shape = RoundedCornerShape(0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = palette.accent,
-                            unfocusedBorderColor = palette.divider
+                            unfocusedBorderColor = palette.inkPrimary
                         )
                     )
                     Spacer(Modifier.height(10.dp))
@@ -612,12 +616,15 @@ fun PaperLyricsViewport(
                 ) {
                     itemsIndexed(lyrics.syncedLines) { idx, line ->
                         val isActive = idx == activeIdx
+                        val nextTimeMs = lyrics.syncedLines.getOrNull(idx + 1)?.timeMs ?: (line.timeMs + 2800L)
                         WordSyncedLyricLine(
                             line = line,
                             isActive = isActive,
                             adjustedPosMs = adjustedPos,
+                            nextLineTimeMs = nextTimeMs,
                             fontSizeSp = effectiveFontSize,
-                            textAlign = if (compact) TextAlign.Center else TextAlign.Start,
+                            showTelegraphTimestamp = !compact,
+                            textAlign = if (compact) TextAlign.Start else TextAlign.Start,
                             onClick = {
                                 manualScrolling = false
                                 onSeek((line.timeMs - syncOffsetMs).coerceAtLeast(0L))
@@ -661,7 +668,9 @@ fun PaperLyricsViewport(
                     Text(
                         text = lyrics.rawText,
                         fontSize = effectiveFontSize.sp,
-                        lineHeight = (effectiveFontSize * 1.45f).sp,
+                        lineHeight = (effectiveFontSize * 1.48f).sp,
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic,
                         color = palette.inkPrimary,
                         textAlign = if (compact) TextAlign.Center else TextAlign.Start,
                         modifier = Modifier.fillMaxWidth()
@@ -677,14 +686,16 @@ fun WordSyncedLyricLine(
     line: LrcLine,
     isActive: Boolean,
     adjustedPosMs: Long,
+    nextLineTimeMs: Long = line.timeMs + 2400L,
     fontSizeSp: Float,
+    showTelegraphTimestamp: Boolean = false,
     textAlign: TextAlign = TextAlign.Start,
     onClick: () -> Unit
 ) {
     val palette = AriaPaperTheme.palette
     val motion = AriaPaperTheme.motion
     val animatedFontSize by animateFloatAsState(
-        targetValue = if (isActive) (fontSizeSp * 1.16f).coerceAtMost(32f) else fontSizeSp,
+        targetValue = if (isActive) (fontSizeSp * 1.14f).coerceAtMost(32f) else fontSizeSp,
         animationSpec = tween(durationMillis = if (motion.isReduced) 0 else 220),
         label = "lyric_line_size"
     )
@@ -692,6 +703,7 @@ fun WordSyncedLyricLine(
         line,
         isActive,
         if (isActive) adjustedPosMs / 45L else -1L,
+        nextLineTimeMs,
         palette.accent,
         palette.inkPrimary,
         palette.inkSecondary
@@ -700,22 +712,45 @@ fun WordSyncedLyricLine(
             buildAnnotatedString {
                 withStyle(
                     SpanStyle(
-                        color = palette.inkSecondary.copy(alpha = 0.45f),
-                        fontWeight = FontWeight.Normal
+                        color = palette.inkSecondary.copy(alpha = 0.54f),
+                        fontWeight = FontWeight.Normal,
+                        fontStyle = FontStyle.Italic
                     )
                 ) {
                     append(line.text)
                 }
             }
         } else if (line.words.isEmpty()) {
+            // Telegraph typewriter reveal across active line
+            val revealWindow = (nextLineTimeMs - line.timeMs).coerceIn(600L, 2600L).toFloat()
+            val progress = ((adjustedPosMs - line.timeMs).coerceAtLeast(0L) / revealWindow).coerceIn(0f, 1f)
+            val revealedChars = if (motion.isReduced) {
+                line.text.length
+            } else {
+                (line.text.length * progress).roundToInt().coerceIn(1, line.text.length)
+            }
+            val typed = line.text.substring(0, revealedChars)
+            val remaining = line.text.substring(revealedChars)
             buildAnnotatedString {
                 withStyle(
                     SpanStyle(
                         color = palette.accent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontStyle = FontStyle.Italic
                     )
                 ) {
-                    append(line.text)
+                    append(typed)
+                }
+                if (remaining.isNotEmpty()) {
+                    withStyle(
+                        SpanStyle(
+                            color = palette.inkPrimary.copy(alpha = 0.45f),
+                            fontWeight = FontWeight.Normal,
+                            fontStyle = FontStyle.Italic
+                        )
+                    ) {
+                        append(remaining)
+                    }
                 }
             }
         } else {
@@ -727,7 +762,8 @@ fun WordSyncedLyricLine(
                             withStyle(
                                 SpanStyle(
                                     color = palette.accent,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    fontStyle = FontStyle.Italic
                                 )
                             ) {
                                 append(word.text)
@@ -744,7 +780,8 @@ fun WordSyncedLyricLine(
                                 withStyle(
                                     SpanStyle(
                                         color = palette.accent,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        fontStyle = FontStyle.Italic
                                     )
                                 ) {
                                     append(sungPart)
@@ -759,7 +796,8 @@ fun WordSyncedLyricLine(
                                 withStyle(
                                     SpanStyle(
                                         color = blended,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        fontStyle = FontStyle.Italic
                                     )
                                 ) {
                                     append(activePart)
@@ -771,7 +809,8 @@ fun WordSyncedLyricLine(
                             withStyle(
                                 SpanStyle(
                                     color = palette.inkPrimary.copy(alpha = 0.56f),
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontStyle = FontStyle.Italic
                                 )
                             ) {
                                 append(word.text)
@@ -783,18 +822,42 @@ fun WordSyncedLyricLine(
         }
     }
 
-    val containerBg = if (isActive) palette.paperCream.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent
-    Text(
-        text = annotated,
-        fontSize = animatedFontSize.sp,
-        lineHeight = (animatedFontSize * 1.38f).sp,
-        textAlign = textAlign,
+    val containerBg = if (isActive) palette.paperCream.copy(alpha = 0.85f) else androidx.compose.ui.graphics.Color.Transparent
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(containerBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        // Vertical editorial pull-quote rule
+        Box(
+            modifier = Modifier
+                .width(if (isActive) 3.dp else 1.dp)
+                .height((animatedFontSize * 1.35f).dp)
+                .background(if (isActive) palette.accent else palette.divider)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            if (showTelegraphTimestamp) {
+                Text(
+                    text = "[${formatDuration(line.timeMs)}]" + if (isActive) " · DISPATCH LIVE" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isActive) palette.accent else palette.inkTertiary
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+            Text(
+                text = annotated,
+                fontSize = animatedFontSize.sp,
+                lineHeight = (animatedFontSize * 1.38f).sp,
+                fontFamily = FontFamily.Serif,
+                textAlign = textAlign,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 

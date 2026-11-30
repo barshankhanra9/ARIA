@@ -4,13 +4,16 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,7 +67,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nocturne.player.data.db.DownloadedTrackEntity
@@ -82,23 +88,28 @@ fun PlaybackModeSwitcher(
     isOfflinePlaying: Boolean,
     isOnlinePlaying: Boolean,
     onSelectMode: (PlaybackMode) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeOnlineFeedLabel: String = "JioSaavn"
 ) {
     val palette = AriaPaperTheme.palette
     val motion = AriaPaperTheme.motion
+    val feedName = activeOnlineFeedLabel.ifBlank { "JioSaavn" }.uppercase()
 
-    PaperDebossedWell(
-        modifier = modifier.fillMaxWidth(),
-        cornerRadius = 12.dp,
-        contentPadding = PaddingValues(4.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(palette.paperCream)
     ) {
+        PaperDivider(doubleRule = true)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            ModeSwitcherTab(
-                label = "Offline Music",
-                icon = Icons.Rounded.FolderOpen,
+            EditionMastheadColumn(
+                title = "OFFLINE ARCHIVE",
+                subtitle = "LOCAL VAULT",
                 selected = selectedMode == PlaybackMode.OFFLINE,
                 isPlayingInBackground = isOfflinePlaying && selectedMode != PlaybackMode.OFFLINE,
                 onClick = { onSelectMode(PlaybackMode.OFFLINE) },
@@ -107,9 +118,15 @@ fun PlaybackModeSwitcher(
                     .weight(1f)
                     .testTag("mode_switch_offline")
             )
-            ModeSwitcherTab(
-                label = "Online Music",
-                icon = Icons.Rounded.CloudQueue,
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(palette.inkPrimary)
+            )
+            EditionMastheadColumn(
+                title = "ONLINE EDITION",
+                subtitle = "ACTIVE FEED: $feedName",
                 selected = selectedMode == PlaybackMode.ONLINE,
                 isPlayingInBackground = isOnlinePlaying && selectedMode != PlaybackMode.ONLINE,
                 onClick = { onSelectMode(PlaybackMode.ONLINE) },
@@ -119,13 +136,14 @@ fun PlaybackModeSwitcher(
                     .testTag("mode_switch_online")
             )
         }
+        PaperDivider(doubleRule = true)
     }
 }
 
 @Composable
-private fun ModeSwitcherTab(
-    label: String,
-    icon: ImageVector,
+private fun EditionMastheadColumn(
+    title: String,
+    subtitle: String,
     selected: Boolean,
     isPlayingInBackground: Boolean,
     onClick: () -> Unit,
@@ -134,54 +152,58 @@ private fun ModeSwitcherTab(
 ) {
     val palette = AriaPaperTheme.palette
     val bgColor by animateColorAsState(
-        targetValue = if (selected) palette.paperElevated else Color.Transparent,
+        targetValue = if (selected) palette.paperElevated else palette.paperCream,
         animationSpec = tween(durationMs),
-        label = "mode_tab_bg"
+        label = "mode_col_bg"
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) palette.accent else palette.inkSecondary,
-        animationSpec = tween(durationMs),
-        label = "mode_tab_fg"
-    )
-    val borderColor = if (selected) palette.accent.copy(alpha = 0.55f) else Color.Transparent
 
-    Surface(
+    Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(9.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (selected && !palette.isAmoled) 2.dp else 0.dp
+            .background(bgColor)
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(7.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (selected) palette.inkPrimary else palette.inkSecondary,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (isPlayingInBackground) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(5.dp))
                 AnimatedInkEqualizer(isPlaying = true, color = palette.accent)
             }
         }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) palette.accent else palette.inkTertiary,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.75f)
+                .height(if (selected) 2.5.dp else 0.dp)
+                .background(palette.inkPrimary)
+        )
     }
 }
 
@@ -194,7 +216,8 @@ fun OnlineTrackListRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
     downloadState: DownloadedTrackEntity? = null,
-    onDownloadClick: (() -> Unit)? = null
+    onDownloadClick: (() -> Unit)? = null,
+    showProviderBadge: Boolean = false
 ) {
     val palette = AriaPaperTheme.palette
     PaperCard(
@@ -202,8 +225,8 @@ fun OnlineTrackListRow(
             .fillMaxWidth()
             .testTag("online_track_row_${track.id}"),
         containerColor = if (isCurrent) palette.paperCream else palette.paperElevated,
-        elevation = if (isCurrent) 5.dp else 2.dp,
-        cornerRadius = 13.dp,
+        elevation = if (isCurrent) 3.dp else 1.dp,
+        cornerRadius = 0.dp,
         selected = isCurrent,
         onClick = onClick,
         onLongClick = onMoreClick,
@@ -214,16 +237,15 @@ fun OnlineTrackListRow(
                 PrintedArtwork(
                     trackUri = track.thumbnailUrl,
                     customCoverUri = track.thumbnailUrl,
-                    artworkShape = ArtworkShape.SOFT_SQUARE,
-                    modifier = Modifier.size(56.dp),
+                    artworkShape = ArtworkShape.PHOTO_PRINT,
+                    modifier = Modifier.size(54.dp),
                     mattePadding = 2.dp,
                     targetSizePx = 500
                 )
                 if (isCurrent) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .size(54.dp)
                             .background(palette.inkPrimary.copy(alpha = 0.52f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -261,7 +283,17 @@ fun OnlineTrackListRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    InkStampTag(text = track.effectiveBadge(), accented = isCurrent)
+                    if (showProviderBadge) {
+                        InkStampTag(text = track.effectiveBadge(), accented = isCurrent)
+                    } else if (track.publishedText.isNotBlank()) {
+                        Text(
+                            text = track.publishedText.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCurrent) palette.accent else palette.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (track.durationMs > 0L) {
                         Text(
                             text = formatDuration(track.durationMs),
@@ -269,15 +301,11 @@ fun OnlineTrackListRow(
                             color = palette.inkTertiary
                         )
                     } else if (track.isLive) {
-                        Text(
-                            text = "LIVE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.accent
-                        )
+                        InkStampTag(text = "LIVE", accented = true)
                     }
                     if (track.playCount > 0) {
                         Text(
-                            text = "${track.playCount}×",
+                            text = "${track.playCount} plays",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.inkTertiary
                         )
@@ -443,7 +471,7 @@ private fun OnlineSheetActionItem(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -474,8 +502,9 @@ fun AddToOnlinePlaylistDialog(
                     onValueChange = { newName = it },
                     label = { Text("New online playlist title") },
                     singleLine = true,
+                    shape = RoundedCornerShape(0.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.accent,
+                        focusedBorderColor = palette.inkPrimary,
                         unfocusedBorderColor = palette.divider
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -497,7 +526,7 @@ fun AddToOnlinePlaylistDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .clickable {
                                         onSelectPlaylist(pl.id)
                                         onDismiss()
@@ -641,7 +670,7 @@ fun DownloadQualityBottomSheet(
                     containerColor = palette.paperElevated,
                     elevation = if (isSelected) 2.dp else 1.dp,
                     selected = isSelected,
-                    cornerRadius = 12.dp,
+                    cornerRadius = 0.dp,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     onClick = { selectedOption = option },
                     modifier = Modifier
@@ -678,7 +707,7 @@ fun DownloadQualityBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .clickable { rememberChoice = !rememberChoice }
                     .padding(horizontal = 4.dp, vertical = 4.dp)
                     .testTag("download_quality_remember_row"),

@@ -2,6 +2,7 @@ package app.nocturne.player.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -190,7 +191,7 @@ fun LibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                cornerRadius = 14.dp,
+                cornerRadius = 0.dp,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(
@@ -693,8 +694,9 @@ fun LibraryScreen(
                                     .align(Alignment.CenterEnd)
                                     .fillMaxHeight(0.84f)
                                     .width(26.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.paperCream.copy(alpha = 0.78f))
+                                    .clip(RoundedCornerShape(0.dp))
+                                    .background(palette.paperCream.copy(alpha = 0.92f))
+                                    .border(1.dp, palette.inkPrimary.copy(alpha = 0.55f), RoundedCornerShape(0.dp))
                                     .pointerInput(activeTrackList, sortField) {
                                         detectVerticalDragGestures { change, _ ->
                                             val frac = (change.position.y / size.height.toFloat()).coerceIn(0f, 0.99f)

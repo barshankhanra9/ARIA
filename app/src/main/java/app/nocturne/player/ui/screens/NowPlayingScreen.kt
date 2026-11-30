@@ -22,9 +22,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +48,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -84,6 +86,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,6 +98,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -102,6 +107,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +136,7 @@ import app.nocturne.player.ui.components.PaperDebossedWell
 import app.nocturne.player.ui.components.PaperDivider
 import app.nocturne.player.ui.components.PaperFilterChip
 import app.nocturne.player.ui.components.PaperModalSheet
+import app.nocturne.player.ui.components.PrintRegistrationArtworkFrame
 import app.nocturne.player.ui.components.PrintedArtwork
 import app.nocturne.player.ui.components.TactilePaperButton
 import app.nocturne.player.ui.components.formatDuration
@@ -306,9 +314,9 @@ fun NowPlayingScreen(
     ) {
         val isCompactHeight = maxHeight < 640.dp
         val maxArtSide = if (isCompactHeight) {
-            (maxHeight * 0.34f).coerceAtLeast(110.dp)
+            (maxHeight * 0.30f).coerceAtLeast(100.dp)
         } else {
-            (maxHeight * 0.46f).coerceAtLeast(200.dp)
+            (maxHeight * 0.40f).coerceAtLeast(180.dp)
         }
         Column(
             modifier = Modifier
@@ -426,141 +434,144 @@ fun NowPlayingScreen(
                 label = "vinyl_angle"
             )
 
-            // Layered Printed-Photo Artwork Frame with Gestures
+            // Vintage Double-Lined Print Artwork Frame with Corner Registration Marks & Printed Caption
+            val artCaption = remember(track, telemetry, activeStreamLabel) {
+                if (track == null) {
+                    "FIG. 1 • FRONT PAGE EDITION"
+                } else if (track.isOnline) {
+                    val source = activeStreamLabel.ifBlank { track.onlineProvider.ifBlank { "ONLINE STREAM" } }
+                    "FIG. 1 • STREAM DISPATCH • $source"
+                } else {
+                    val quality = if (track.bitrateKbps > 0) "${track.bitrateKbps} KBPS" else track.formatLabel
+                    "FIG. 1 • ALBUM ARTWORK • $quality"
+                }
+            }
+
             Box(
                 modifier = Modifier
-                    .sizeIn(maxWidth = maxArtSide, maxHeight = maxArtSide)
+                    .sizeIn(maxWidth = maxArtSide)
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-                    .aspectRatio(1f),
+                    .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Underlying folio sheet for layered paper parallax
-                PaperCard(
-                    modifier = Modifier
-                        .fillMaxSize(0.95f)
-                        .graphicsLayer {
-                            rotationZ = if (motion.isReduced) 0f else (-2.1f + (animatedDragX / 110f))
+                PrintRegistrationArtworkFrame(
+                    caption = artCaption,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    AnimatedContent(
+                        targetState = track,
+                        contentKey = { it?.uriString },
+                        transitionSpec = {
+                            (slideInHorizontally(tween(motion.durationMs)) { it / 3 } +
+                                scaleIn(tween(motion.durationMs), initialScale = 0.96f) +
+                                fadeIn(tween(motion.durationMs))) togetherWith
+                                (slideOutHorizontally(tween(motion.durationMs)) { -it / 3 } +
+                                    scaleOut(tween(motion.durationMs), targetScale = 0.96f) +
+                                    fadeOut(tween(motion.durationMs / 2)))
                         },
-                    containerColor = palette.paperCream,
-                    elevation = 4.dp,
-                    cornerRadius = 8.dp
-                ) {}
-
-                AnimatedContent(
-                    targetState = track,
-                    contentKey = { it?.uriString },
-                    transitionSpec = {
-                        (slideInHorizontally(tween(motion.durationMs)) { it / 3 } +
-                            scaleIn(tween(motion.durationMs), initialScale = 0.94f) +
-                            fadeIn(tween(motion.durationMs))) togetherWith
-                            (slideOutHorizontally(tween(motion.durationMs)) { -it / 3 } +
-                                scaleOut(tween(motion.durationMs), targetScale = 0.94f) +
-                                fadeOut(tween(motion.durationMs / 2)))
-                    },
-                    label = "now_playing_art",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset { IntOffset(animatedDragX.roundToInt(), 0) }
-                        .graphicsLayer {
-                            scaleX = playScale
-                            scaleY = playScale
-                            rotationZ = when {
-                                motion.isReduced -> 0f
-                                settings.artworkShape == ArtworkShape.VINYL_SLEEVE && playback.isPlaying ->
-                                    (animatedDragX / 36f) + vinylAngle
-                                else -> (animatedDragX / 36f)
-                            }
-                        }
-                        .pointerInput(settings.swipeHorizontalTrackChange, settings.swipeUpAction, settings.swipeDownAction) {
-                            detectDragGestures(
-                                onDragStart = { dragX = 0f; dragY = 0f },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    if (settings.swipeHorizontalTrackChange) {
-                                        dragX = (dragX + dragAmount.x).coerceIn(-220f, 220f)
-                                    }
-                                    dragY += dragAmount.y
-                                },
-                                onDragEnd = {
-                                    if (abs(dragX) > abs(dragY) && settings.swipeHorizontalTrackChange) {
-                                        if (dragX < -100f) onNext()
-                                        else if (dragX > 100f) onPrevious()
-                                    } else if (abs(dragY) > 95f) {
-                                        if (dragY < 0f) executeVerticalAction(settings.swipeUpAction)
-                                        else executeVerticalAction(settings.swipeDownAction)
-                                    }
-                                    dragX = 0f
-                                    dragY = 0f
-                                },
-                                onDragCancel = { dragX = 0f; dragY = 0f }
-                            )
-                        }
-                        .pointerInput(settings.artworkTapAction, showInlineLyricsOverlay) {
-                            if (!showInlineLyricsOverlay) {
-                                detectTapGestures(onTap = { executeArtworkTap() })
-                            }
-                        }
-                ) { animatedTrack ->
-                    Box(Modifier.fillMaxSize()) {
-                        PrintedArtwork(
-                            trackUri = animatedTrack?.uriString,
-                            customCoverUri = animatedTrack?.customCoverUri,
-                            folderPath = animatedTrack?.folderPath.orEmpty(),
-                            preferFolderCover = settings.preferFolderCoverArt,
-                            modifier = Modifier.fillMaxSize(),
-                            mattePadding = 7.dp,
-                            targetSizePx = 768
-                        )
-
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = animatedTrack?.isOnline == true && (isResolving || isBuffering),
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 16.dp)
-                        ) {
-                            PaperCard(
-                                containerColor = palette.paperElevated.copy(alpha = 0.92f),
-                                cornerRadius = 10.dp,
-                                elevation = 4.dp,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                        color = palette.accent
-                                    )
-                                    Text(
-                                        text = if (isResolving) "Resolving best stream…" else "Buffering stream…",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.inkPrimary
-                                    )
+                        label = "now_playing_art",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset { IntOffset(animatedDragX.roundToInt(), 0) }
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                                rotationZ = when {
+                                    motion.isReduced -> 0f
+                                    settings.artworkShape == ArtworkShape.VINYL_SLEEVE && playback.isPlaying ->
+                                        (animatedDragX / 36f) + vinylAngle
+                                    else -> (animatedDragX / 36f)
                                 }
                             }
-                        }
+                            .pointerInput(settings.swipeHorizontalTrackChange, settings.swipeUpAction, settings.swipeDownAction) {
+                                detectDragGestures(
+                                    onDragStart = { dragX = 0f; dragY = 0f },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        if (settings.swipeHorizontalTrackChange) {
+                                            dragX = (dragX + dragAmount.x).coerceIn(-220f, 220f)
+                                        }
+                                        dragY += dragAmount.y
+                                    },
+                                    onDragEnd = {
+                                        if (abs(dragX) > abs(dragY) && settings.swipeHorizontalTrackChange) {
+                                            if (dragX < -100f) onNext()
+                                            else if (dragX > 100f) onPrevious()
+                                        } else if (abs(dragY) > 95f) {
+                                            if (dragY < 0f) executeVerticalAction(settings.swipeUpAction)
+                                            else executeVerticalAction(settings.swipeDownAction)
+                                        }
+                                        dragX = 0f
+                                        dragY = 0f
+                                    },
+                                    onDragCancel = { dragX = 0f; dragY = 0f }
+                                )
+                            }
+                            .pointerInput(settings.artworkTapAction, showInlineLyricsOverlay) {
+                                if (!showInlineLyricsOverlay) {
+                                    detectTapGestures(onTap = { executeArtworkTap() })
+                                }
+                            }
+                    ) { animatedTrack ->
+                        Box(Modifier.fillMaxSize()) {
+                            PrintedArtwork(
+                                trackUri = animatedTrack?.uriString,
+                                customCoverUri = animatedTrack?.customCoverUri,
+                                folderPath = animatedTrack?.folderPath.orEmpty(),
+                                preferFolderCover = settings.preferFolderCoverArt,
+                                modifier = Modifier.fillMaxSize(),
+                                mattePadding = 0.dp,
+                                targetSizePx = 768
+                            )
 
-                        // Toggleable Modern Paper Lyrics Card/View (Word-by-word & Line-synced)
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showInlineLyricsOverlay,
-                            enter = fadeIn(),
-                            exit = fadeOut()
-                        ) {
-                            PaperCard(
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = animatedTrack?.isOnline == true && (isResolving || isBuffering),
+                                enter = fadeIn(),
+                                exit = fadeOut(),
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(7.dp)
-                                    .testTag("now_playing_lyrics_panel"),
-                                containerColor = palette.paperElevated.copy(alpha = 0.96f),
-                                elevation = 6.dp,
-                                cornerRadius = 10.dp,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 14.dp)
                             ) {
+                                PaperCard(
+                                    containerColor = palette.paperElevated.copy(alpha = 0.94f),
+                                    cornerRadius = 0.dp,
+                                    elevation = 2.dp,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = palette.accent
+                                        )
+                                        Text(
+                                            text = if (isResolving) "Resolving best stream…" else "Buffering stream…",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.inkPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Toggleable Telegraph Lyrics Card Overlay
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showInlineLyricsOverlay,
+                                enter = fadeIn(),
+                                exit = fadeOut()
+                            ) {
+                                PaperCard(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("now_playing_lyrics_panel"),
+                                    containerColor = palette.paperElevated.copy(alpha = 0.97f),
+                                    elevation = 4.dp,
+                                    cornerRadius = 0.dp,
+                                    doubleRule = true,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
                                 Column(Modifier.fillMaxSize()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -641,6 +652,7 @@ fun NowPlayingScreen(
                     }
                 }
             }
+            }
 
             Spacer(Modifier.height(22.dp))
 
@@ -696,48 +708,52 @@ fun NowPlayingScreen(
                     }
                 }
                 if (track != null) {
-                    if (track.isOnline && onDownloadTrack != null) {
-                        IconButton(
-                            onClick = { onDownloadTrack(track) },
-                            modifier = Modifier.testTag("now_playing_download_btn")
-                        ) {
-                            when (downloadState?.status) {
-                                DownloadedTrackEntity.STATUS_DOWNLOADING -> {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = palette.accent
-                                    )
-                                }
-                                DownloadedTrackEntity.STATUS_COMPLETED -> {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DownloadDone,
-                                        contentDescription = "Saved offline",
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                else -> {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Download,
-                                        contentDescription = "Download for offline",
-                                        tint = palette.inkSecondary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (track.isOnline && onDownloadTrack != null) {
+                            TactilePressKey(
+                                onClick = { onDownloadTrack(track) },
+                                active = downloadState?.status == DownloadedTrackEntity.STATUS_COMPLETED,
+                                modifier = Modifier.testTag("now_playing_download_btn")
+                            ) {
+                                when (downloadState?.status) {
+                                    DownloadedTrackEntity.STATUS_DOWNLOADING -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = palette.accent
+                                        )
+                                    }
+                                    DownloadedTrackEntity.STATUS_COMPLETED -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DownloadDone,
+                                            contentDescription = "Saved offline",
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    else -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = "Download for offline",
+                                            tint = palette.inkPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    IconButton(
-                        onClick = { onToggleFavorite(track) },
-                        modifier = Modifier.testTag("now_playing_favorite_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Toggle favorite",
-                            tint = if (track.isFavorite) palette.accent else palette.inkSecondary,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        TactilePressKey(
+                            onClick = { onToggleFavorite(track) },
+                            active = track.isFavorite,
+                            modifier = Modifier.testTag("now_playing_favorite_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = "Toggle favorite",
+                                tint = if (track.isFavorite) palette.accent else palette.inkPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -808,26 +824,20 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Seek Slider & Mono Time Readout
-            Slider(
-                value = displayedProgress,
-                onValueChange = { draggingSeekFraction = it },
-                onValueChangeFinished = {
+            // Printer's Measurement Rule Seek Bar & Monospace Time Readout
+            PrinterMeasurementRuleSeekBar(
+                progress = displayedProgress,
+                enabled = safeDuration > 0L,
+                onSeekChange = { draggingSeekFraction = it },
+                onSeekFinished = {
                     draggingSeekFraction?.let { frac ->
                         if (safeDuration > 0L) onSeek((frac * safeDuration).toLong())
                     }
                     draggingSeekFraction = null
                 },
-                enabled = safeDuration > 0L,
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.accent,
-                    activeTrackColor = palette.accent,
-                    inactiveTrackColor = palette.paperPressed,
-                    disabledThumbColor = palette.inkTertiary,
-                    disabledActiveTrackColor = palette.inkTertiary
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -852,42 +862,44 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // Primary Tactile Transport Row
+            // Primary Tactile Transport Row (Square Ink-Stamped Press Keys)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onToggleShuffle) {
+                TactilePressKey(
+                    onClick = onToggleShuffle,
+                    active = playback.shuffleEnabled
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (playback.shuffleEnabled) palette.accent else palette.inkTertiary,
-                        modifier = Modifier.size(24.dp)
+                        tint = if (playback.shuffleEnabled) palette.accent else palette.inkSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
+                TactilePressKey(
+                    onClick = onPrevious,
+                    sizeDp = 52
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous track",
                         tint = palette.inkPrimary,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(30.dp)
                     )
                 }
 
-                val playBtnRadius by animateDpAsState(
-                    targetValue = if (playback.isPlaying) 20.dp else 37.dp,
-                    animationSpec = tween(durationMillis = if (motion.isReduced) 0 else 240),
-                    label = "play_btn_morph_radius"
-                )
                 PaperCard(
                     modifier = Modifier
-                        .size(74.dp)
+                        .size(72.dp)
                         .testTag("now_playing_play_pause"),
                     containerColor = palette.accent,
-                    cornerRadius = playBtnRadius,
-                    elevation = 7.dp,
+                    cornerRadius = 0.dp,
+                    doubleRule = true,
+                    elevation = 3.dp,
                     onClick = onTogglePlay
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -917,16 +929,22 @@ fun NowPlayingScreen(
                     }
                 }
 
-                IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                TactilePressKey(
+                    onClick = onNext,
+                    sizeDp = 52
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next track",
                         tint = palette.inkPrimary,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(30.dp)
                     )
                 }
 
-                IconButton(onClick = onCycleRepeat) {
+                TactilePressKey(
+                    onClick = onCycleRepeat,
+                    active = playback.repeatMode != Player.REPEAT_MODE_OFF
+                ) {
                     Icon(
                         imageVector = if (playback.repeatMode == Player.REPEAT_MODE_ONE) {
                             Icons.Rounded.RepeatOne
@@ -934,8 +952,8 @@ fun NowPlayingScreen(
                             Icons.Rounded.Repeat
                         },
                         contentDescription = "Repeat mode",
-                        tint = if (playback.repeatMode == Player.REPEAT_MODE_OFF) palette.inkTertiary else palette.accent,
-                        modifier = Modifier.size(24.dp)
+                        tint = if (playback.repeatMode == Player.REPEAT_MODE_OFF) palette.inkSecondary else palette.accent,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -949,19 +967,20 @@ fun NowPlayingScreen(
             // Secondary Feature Dock
             PaperDebossedWell(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 14.dp,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                cornerRadius = 0.dp,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DockControlButton(
                         icon = Icons.Rounded.Speed,
                         label = "%.2gx".format(playback.playbackSpeed),
                         active = playback.playbackSpeed != 1.0f,
-                        onClick = { showSpeedSheet = true }
+                        onClick = { showSpeedSheet = true },
+                        modifier = Modifier.weight(1f)
                     )
                     DockControlButton(
                         icon = Icons.Rounded.Bedtime,
@@ -972,26 +991,32 @@ fun NowPlayingScreen(
                         },
                         active = sleepTimer.isActive,
                         onClick = { showSleepSheet = true },
-                        modifier = Modifier.testTag("now_playing_sleep_timer_btn")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("now_playing_sleep_timer_btn")
                     )
                     DockControlButton(
                         icon = Icons.Outlined.Lyrics,
                         label = "Lyrics",
                         active = showInlineLyricsOverlay || lyrics.hasContent,
                         onClick = { showInlineLyricsOverlay = !showInlineLyricsOverlay },
-                        modifier = Modifier.testTag("now_playing_lyrics_btn")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("now_playing_lyrics_btn")
                     )
                     DockControlButton(
                         icon = Icons.Rounded.Equalizer,
                         label = "FX",
                         active = settings.eqEnabled,
-                        onClick = onOpenAudioFx
+                        onClick = onOpenAudioFx,
+                        modifier = Modifier.weight(1f)
                     )
                     DockControlButton(
                         icon = Icons.AutoMirrored.Rounded.QueueMusic,
                         label = "Queue",
                         active = false,
-                        onClick = onOpenQueue
+                        onClick = onOpenQueue,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -1117,6 +1142,138 @@ fun NowPlayingScreen(
 }
 
 @Composable
+private fun PrinterMeasurementRuleSeekBar(
+    progress: Float,
+    enabled: Boolean,
+    onSeekChange: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = AriaPaperTheme.palette
+    val clamped = progress.coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .testTag("now_playing_seek_rule")
+            .semantics {
+                setProgress { target ->
+                    if (!enabled) return@setProgress false
+                    onSeekChange(target.coerceIn(0f, 1f))
+                    onSeekFinished()
+                    true
+                }
+            }
+            .then(
+                if (enabled) {
+                    Modifier
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                onSeekChange(frac)
+                                onSeekFinished()
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    onSeekChange(frac)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    onSeekChange(frac)
+                                },
+                                onDragEnd = { onSeekFinished() },
+                                onDragCancel = { onSeekFinished() }
+                            )
+                        }
+                } else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val midY = size.height / 2f
+            val baseColor = if (enabled) palette.inkPrimary.copy(alpha = 0.45f) else palette.inkTertiary.copy(alpha = 0.4f)
+            val tickColor = if (enabled) palette.inkPrimary.copy(alpha = 0.55f) else palette.inkTertiary.copy(alpha = 0.4f)
+            val activeColor = if (enabled) palette.accent else palette.inkTertiary
+
+            // Printer's baseline rule
+            drawLine(
+                color = baseColor,
+                start = Offset(0f, midY),
+                end = Offset(size.width, midY),
+                strokeWidth = 1.4.dp.toPx()
+            )
+
+            // 20 calibrated rule tick marks (0, 25, 50, 75, 100% emphasized)
+            val steps = 20
+            for (i in 0..steps) {
+                val x = (size.width / steps) * i
+                val isMajor = i % 5 == 0
+                val halfTick = if (isMajor) 6.dp.toPx() else 3.dp.toPx()
+                drawLine(
+                    color = tickColor,
+                    start = Offset(x, midY - halfTick),
+                    end = Offset(x, midY + halfTick),
+                    strokeWidth = if (isMajor) 1.3.dp.toPx() else 0.8.dp.toPx()
+                )
+            }
+
+            // Terracotta active progress rule
+            val thumbX = size.width * clamped
+            if (thumbX > 0f) {
+                drawLine(
+                    color = activeColor,
+                    start = Offset(0f, midY),
+                    end = Offset(thumbX, midY),
+                    strokeWidth = 3.5.dp.toPx()
+                )
+            }
+
+            // Vertical ink press needle indicator
+            val needleWidth = 4.dp.toPx()
+            val needleHeight = 18.dp.toPx()
+            drawRect(
+                color = palette.inkPrimary,
+                topLeft = Offset((thumbX - needleWidth / 2f).coerceIn(0f, size.width - needleWidth), midY - needleHeight / 2f),
+                size = Size(needleWidth, needleHeight)
+            )
+            drawRect(
+                color = activeColor,
+                topLeft = Offset((thumbX - needleWidth / 2f).coerceIn(0f, size.width - needleWidth), midY - needleHeight / 2f),
+                size = Size(needleWidth, 5.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun TactilePressKey(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    sizeDp: Int = 46,
+    content: @Composable () -> Unit
+) {
+    val palette = AriaPaperTheme.palette
+    val borderColor = if (active) palette.accent else palette.inkPrimary.copy(alpha = 0.65f)
+    val bgColor = if (active) palette.accentSoft else palette.paperElevated
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(sizeDp.dp)
+            .background(bgColor)
+            .border(if (active) 1.5.dp else 1.dp, borderColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun DockControlButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
@@ -1125,25 +1282,30 @@ private fun DockControlButton(
     modifier: Modifier = Modifier
 ) {
     val palette = AriaPaperTheme.palette
+    val borderColor = if (active) palette.accent else palette.inkPrimary.copy(alpha = 0.42f)
+    val bgColor = if (active) palette.accentSoft else palette.paperElevated
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .minimumInteractiveComponentSize()
+            .background(bgColor)
+            .border(if (active) 1.2.dp else 0.8.dp, borderColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = if (active) palette.accent else palette.inkSecondary,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (active) palette.accent else palette.inkTertiary,
-            maxLines = 1
+            color = if (active) palette.accent else palette.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

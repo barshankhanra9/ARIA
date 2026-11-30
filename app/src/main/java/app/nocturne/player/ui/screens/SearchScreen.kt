@@ -1,5 +1,6 @@
 package app.nocturne.player.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -148,19 +149,20 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(0.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onRecordSearch(query) }),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = palette.paperPressed,
+                focusedContainerColor = palette.paperElevated,
                 unfocusedContainerColor = palette.paperPressed,
                 focusedBorderColor = palette.accent,
-                unfocusedBorderColor = palette.divider,
+                unfocusedBorderColor = palette.inkPrimary,
                 focusedTextColor = palette.inkPrimary,
                 unfocusedTextColor = palette.inkPrimary
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .border(1.5.dp, palette.inkPrimary, RoundedCornerShape(0.dp))
                 .testTag("global_search_input")
         )
 

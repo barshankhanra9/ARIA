@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -62,7 +61,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -72,10 +73,13 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,11 +190,12 @@ fun Modifier.paperGrainBackground(
 fun PaperCard(
     modifier: Modifier = Modifier,
     containerColor: Color = AriaPaperTheme.palette.paperElevated,
-    cornerRadius: Dp = 8.dp,
-    elevation: Dp = 4.dp,
+    cornerRadius: Dp = 0.dp,
+    elevation: Dp = 2.dp,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    doubleRule: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -204,9 +209,10 @@ fun PaperCard(
         label = "paper_press_scale"
     )
 
-    val shape = RoundedCornerShape(cornerRadius)
-    val borderColor = if (selected) palette.accent else palette.divider.copy(alpha = 0.92f)
-    val borderWidth = if (selected) 1.4.dp else 0.9.dp
+    val safeRadius = cornerRadius.coerceIn(0.dp, 2.dp)
+    val shape = RoundedCornerShape(safeRadius)
+    val borderColor = if (selected) palette.accent else palette.inkPrimary.copy(alpha = if (palette.isDark) 0.34f else 0.52f)
+    val borderWidth = if (selected) 1.5.dp else 1.dp
 
     val clickableMod = when {
         onLongClick != null -> Modifier.combinedClickable(
@@ -232,23 +238,27 @@ fun PaperCard(
             .then(
                 if (elevation > 0.dp && !palette.isAmoled) {
                     Modifier.shadow(
-                        elevation = if (isPressed) (elevation / 2) else elevation,
+                        elevation = if (isPressed) (elevation / 2) else elevation.coerceAtMost(3.dp),
                         shape = shape,
-                        ambientColor = palette.ambientShadow.copy(alpha = 0.22f),
-                        spotColor = palette.ambientShadow.copy(alpha = 0.24f)
+                        ambientColor = palette.ambientShadow.copy(alpha = 0.16f),
+                        spotColor = palette.ambientShadow.copy(alpha = 0.18f)
                     )
                 } else Modifier
             )
             .clip(shape)
             .paperGrainBackground(baseColor = if (selected) palette.accentSoft.compositeOver(containerColor) else containerColor)
-            .drawBehind {
-                if (!palette.isAmoled) {
-                    drawLine(
-                        color = palette.edgeHighlight.copy(alpha = if (palette.isDark) 0.12f else 0.7f),
-                        start = Offset(0f, 1f),
-                        end = Offset(size.width, 1f),
-                        strokeWidth = 1.5f
-                    )
+            .drawWithContent {
+                drawContent()
+                if (doubleRule) {
+                    val inset = 3.dp.toPx()
+                    if (size.width > inset * 2 && size.height > inset * 2) {
+                        drawRect(
+                            color = borderColor.copy(alpha = 0.55f),
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - inset * 2, size.height - inset * 2),
+                            style = Stroke(width = 0.7.dp.toPx())
+                        )
+                    }
                 }
             }
             .border(BorderStroke(borderWidth, borderColor), shape)
@@ -274,32 +284,25 @@ private fun Color.compositeOver(background: Color): Color {
 @Composable
 fun PaperDebossedWell(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 0.dp,
     contentPadding: PaddingValues = PaddingValues(12.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = AriaPaperTheme.palette
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = RoundedCornerShape(cornerRadius.coerceIn(0.dp, 2.dp))
     Box(
         modifier = modifier
             .clip(shape)
-            .background(palette.paperPressed)
+            .background(palette.paperCream)
             .drawBehind {
-                // Subtle top-inner shadow and bottom-inner paper highlight for debossed depth
                 drawLine(
-                    color = palette.ambientShadow.copy(alpha = if (palette.isDark) 0.45f else 0.12f),
+                    color = palette.inkPrimary.copy(alpha = if (palette.isDark) 0.25f else 0.14f),
                     start = Offset(0f, 1.5f),
                     end = Offset(size.width, 1.5f),
-                    strokeWidth = 3f
-                )
-                drawLine(
-                    color = palette.edgeHighlight.copy(alpha = 0.45f),
-                    start = Offset(0f, size.height - 1f),
-                    end = Offset(size.width, size.height - 1f),
                     strokeWidth = 2f
                 )
             }
-            .border(1.dp, palette.divider.copy(alpha = 0.8f), shape)
+            .border(1.dp, palette.inkPrimary.copy(alpha = if (palette.isDark) 0.34f else 0.48f), shape)
             .padding(contentPadding),
         content = content
     )
@@ -312,7 +315,7 @@ fun PrintedArtwork(
     folderPath: String = "",
     modifier: Modifier = Modifier,
     artworkShape: ArtworkShape = AriaPaperTheme.style.artworkShape,
-    mattePadding: Dp = 4.dp,
+    mattePadding: Dp = 3.dp,
     preferFolderCover: Boolean = true,
     targetSizePx: Int = 512,
     contentDescription: String = "Album artwork"
@@ -350,35 +353,21 @@ fun PrintedArtwork(
     }
 
     val outerShape: Shape = when (artworkShape) {
-        ArtworkShape.PHOTO_PRINT -> RoundedCornerShape(4.dp)
-        ArtworkShape.SOFT_SQUARE -> RoundedCornerShape(10.dp)
-        ArtworkShape.ROUNDED_JOURNAL -> RoundedCornerShape(16.dp)
-        ArtworkShape.VINYL_SLEEVE -> CircleShape
+        ArtworkShape.PHOTO_PRINT -> RoundedCornerShape(0.dp)
+        ArtworkShape.SOFT_SQUARE -> RoundedCornerShape(1.dp)
+        ArtworkShape.ROUNDED_JOURNAL -> RoundedCornerShape(2.dp)
+        ArtworkShape.VINYL_SLEEVE -> RoundedCornerShape(2.dp)
     }
-    val innerShape: Shape = when (artworkShape) {
-        ArtworkShape.PHOTO_PRINT -> RoundedCornerShape(2.dp)
-        ArtworkShape.SOFT_SQUARE -> RoundedCornerShape(7.dp)
-        ArtworkShape.ROUNDED_JOURNAL -> RoundedCornerShape(12.dp)
-        ArtworkShape.VINYL_SLEEVE -> CircleShape
-    }
+    val innerShape: Shape = RoundedCornerShape(0.dp)
 
     Box(
         modifier = modifier
-            .then(
-                if (!palette.isAmoled) {
-                    Modifier.shadow(
-                        elevation = 5.dp,
-                        shape = outerShape,
-                        ambientColor = palette.ambientShadow.copy(alpha = 0.25f),
-                        spotColor = palette.ambientShadow.copy(alpha = 0.25f)
-                    )
-                } else Modifier
-            )
             .clip(outerShape)
             .background(palette.photoMatte)
-            .border(1.dp, palette.divider.copy(alpha = 0.7f), outerShape)
+            .border(1.dp, palette.inkPrimary.copy(alpha = if (palette.isDark) 0.42f else 0.68f), outerShape)
             .padding(mattePadding)
             .clip(innerShape)
+            .border(0.5.dp, palette.divider, innerShape)
             .background(palette.paperCream),
         contentAlignment = Alignment.Center
     ) {
@@ -478,12 +467,11 @@ fun PlaylistArtworkCollage(
         val sample = tracks.take(4)
         Box(
             modifier = modifier
-                .shadow(4.dp, RoundedCornerShape(10.dp), ambientColor = palette.ambientShadow.copy(alpha = 0.2f))
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(palette.photoMatte)
-                .border(1.dp, palette.divider, RoundedCornerShape(10.dp))
-                .padding(4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .border(1.dp, palette.inkPrimary.copy(alpha = 0.65f), RoundedCornerShape(0.dp))
+                .padding(3.dp)
+                .clip(RoundedCornerShape(0.dp))
         ) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -533,12 +521,12 @@ fun PaperDivider(
     doubleRule: Boolean = false
 ) {
     val palette = AriaPaperTheme.palette
-    val ruleColor = palette.inkPrimary.copy(alpha = if (palette.isDark) 0.24f else 0.28f)
+    val ruleColor = palette.inkPrimary.copy(alpha = if (palette.isDark) 0.55f else 0.85f)
     val subColor = palette.divider
     if (doubleRule) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.5.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Box(
                 Modifier
@@ -549,8 +537,8 @@ fun PaperDivider(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(0.7.dp)
-                    .background(subColor)
+                    .height(0.6.dp)
+                    .background(ruleColor.copy(alpha = 0.55f))
             )
         }
     } else {
@@ -577,14 +565,14 @@ fun InkStampTag(
     accented: Boolean = false
 ) {
     val palette = AriaPaperTheme.palette
-    val borderColor = if (accented) palette.accent.copy(alpha = 0.65f) else palette.divider
+    val borderColor = if (accented) palette.accent else palette.inkPrimary.copy(alpha = if (palette.isDark) 0.42f else 0.55f)
     val bgColor = if (accented) palette.accentSoft else palette.paperCream
     val textColor = if (accented) palette.accent else palette.inkSecondary
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(3.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(bgColor)
-            .border(0.8.dp, borderColor, RoundedCornerShape(3.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(0.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -726,7 +714,7 @@ fun TactilePaperButton(
         animationSpec = motion.springSpec,
         label = "btn_scale"
     )
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(0.dp)
 
     if (filled) {
         Button(
@@ -734,6 +722,7 @@ fun TactilePaperButton(
             enabled = enabled,
             interactionSource = interactionSource,
             shape = shape,
+            border = BorderStroke(1.dp, if (enabled) palette.inkPrimary else palette.divider),
             colors = ButtonDefaults.buttonColors(
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
@@ -741,10 +730,10 @@ fun TactilePaperButton(
                 disabledContentColor = palette.inkTertiary
             ),
             elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 3.dp,
-                pressedElevation = 1.dp
+                defaultElevation = 1.dp,
+                pressedElevation = 0.dp
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
             modifier = modifier
                 .minimumInteractiveComponentSize()
                 .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -761,12 +750,12 @@ fun TactilePaperButton(
             enabled = enabled,
             interactionSource = interactionSource,
             shape = shape,
-            border = BorderStroke(1.dp, palette.divider),
+            border = BorderStroke(1.dp, if (enabled) palette.inkPrimary.copy(alpha = if (palette.isDark) 0.45f else 0.72f) else palette.divider),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = palette.paperElevated,
                 contentColor = palette.inkPrimary
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
             modifier = modifier
                 .minimumInteractiveComponentSize()
                 .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -789,17 +778,17 @@ fun PaperFilterChip(
     leadingIcon: ImageVector? = null
 ) {
     val palette = AriaPaperTheme.palette
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(0.dp)
     Surface(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
-        color = if (selected) palette.accentSoft else palette.paperElevated,
+        color = if (selected) palette.inkPrimary else palette.paperElevated,
         border = BorderStroke(
-            width = if (selected) 1.2.dp else 1.dp,
-            color = if (selected) palette.accent else palette.divider
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) palette.accent else palette.inkPrimary.copy(alpha = if (palette.isDark) 0.40f else 0.62f)
         )
     ) {
         Row(
@@ -811,7 +800,7 @@ fun PaperFilterChip(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (selected) palette.accent else palette.inkSecondary,
+                    tint = if (selected) palette.paperBackground else palette.inkSecondary,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -819,7 +808,7 @@ fun PaperFilterChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) palette.accent else palette.inkSecondary,
+                color = if (selected) palette.paperBackground else palette.inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -841,6 +830,7 @@ fun PaperEmptyState(
         modifier = modifier.fillMaxWidth(),
         containerColor = palette.paperCream,
         elevation = 2.dp,
+        doubleRule = true,
         contentPadding = PaddingValues(28.dp)
     ) {
         Column(
@@ -848,7 +838,7 @@ fun PaperEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             PaperDebossedWell(
-                cornerRadius = 18.dp,
+                cornerRadius = 0.dp,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Icon(
@@ -905,7 +895,7 @@ fun PaperSkeletonList(count: Int = 5, modifier: Modifier = Modifier) {
                     Box(
                         Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(palette.paperPressed.copy(alpha = alpha))
                     )
                     Spacer(Modifier.width(12.dp))
@@ -914,14 +904,14 @@ fun PaperSkeletonList(count: Int = 5, modifier: Modifier = Modifier) {
                             Modifier
                                 .fillMaxWidth(0.65f)
                                 .height(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(palette.paperPressed.copy(alpha = alpha))
                         )
                         Box(
                             Modifier
                                 .fillMaxWidth(0.42f)
                                 .height(11.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(palette.paperPressed.copy(alpha = alpha * 0.8f))
                         )
                     }
@@ -945,13 +935,23 @@ fun PaperAlertDialog(
         containerColor = palette.paperElevated,
         titleContentColor = palette.inkPrimary,
         textContentColor = palette.inkSecondary,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(0.dp),
+        modifier = Modifier
+            .border(1.5.dp, palette.inkPrimary.copy(alpha = 0.85f), RoundedCornerShape(0.dp)),
         title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = palette.inkPrimary
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "PRESS NOTICE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accent
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary
+                )
+                PaperDivider(doubleRule = true)
+            }
         },
         text = text,
         confirmButton = confirmButton,
@@ -972,19 +972,170 @@ fun PaperModalSheet(
         sheetState = sheetState,
         containerColor = palette.paperBackground,
         contentColor = palette.inkPrimary,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = RoundedCornerShape(0.dp),
         dragHandle = {
-            Box(
-                Modifier
-                    .padding(vertical = 12.dp)
-                    .width(42.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(palette.divider)
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PaperDivider(doubleRule = true)
+                Box(
+                    Modifier
+                        .padding(vertical = 8.dp)
+                        .width(38.dp)
+                        .height(3.dp)
+                        .background(palette.inkPrimary.copy(alpha = 0.65f))
+                )
+            }
         },
         content = content
     )
+}
+
+@Composable
+fun NewspaperSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val palette = AriaPaperTheme.palette
+    val thumbAlignment by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(durationMillis = if (AriaPaperTheme.motion.isReduced) 0 else 160),
+        label = "newspaper_switch_pos"
+    )
+    val trackBg = if (checked) palette.accent else palette.paperCream
+    val borderColor = if (checked) palette.inkPrimary else palette.inkPrimary.copy(alpha = 0.72f)
+    val thumbColor = if (checked) palette.onAccent else palette.inkPrimary
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .size(width = 48.dp, height = 26.dp)
+            .background(trackBg)
+            .border(1.2.dp, borderColor)
+            .padding(3.dp)
+    ) {
+        val travel = 22.dp
+        Box(
+            modifier = Modifier
+                .padding(start = travel * thumbAlignment)
+                .size(20.dp)
+                .background(thumbColor)
+        )
+    }
+}
+
+@Composable
+fun NewspaperSectionBanner(
+    sectionLabel: String,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = AriaPaperTheme.palette
+    Column(modifier = modifier.fillMaxWidth()) {
+        PaperDivider(doubleRule = true)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = sectionLabel.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = palette.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(6.dp))
+        PaperDivider(doubleRule = false)
+    }
+}
+
+@Composable
+fun PrintRegistrationArtworkFrame(
+    caption: String,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val palette = AriaPaperTheme.palette
+    val ruleColor = palette.inkPrimary.copy(alpha = if (palette.isDark) 0.7f else 0.88f)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .background(palette.photoMatte)
+                .drawBehind {
+                    val strokeOuter = 1.2.dp.toPx()
+                    val inset = 4.dp.toPx()
+                    val strokeInner = 0.6.dp.toPx()
+                    drawRect(
+                        color = ruleColor,
+                        topLeft = Offset.Zero,
+                        size = size,
+                        style = Stroke(width = strokeOuter)
+                    )
+                    drawRect(
+                        color = ruleColor.copy(alpha = 0.65f),
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2, size.height - inset * 2),
+                        style = Stroke(width = strokeInner)
+                    )
+                    // Corner registration marks (+)
+                    val markArm = 5.dp.toPx()
+                    val markStroke = 1.1.dp.toPx()
+                    val corners = listOf(
+                        Offset(inset, inset),
+                        Offset(size.width - inset, inset),
+                        Offset(inset, size.height - inset),
+                        Offset(size.width - inset, size.height - inset)
+                    )
+                    corners.forEach { c ->
+                        drawLine(
+                            color = palette.accent,
+                            start = Offset(c.x - markArm, c.y),
+                            end = Offset(c.x + markArm, c.y),
+                            strokeWidth = markStroke
+                        )
+                        drawLine(
+                            color = palette.accent,
+                            start = Offset(c.x, c.y - markArm),
+                            end = Offset(c.x, c.y + markArm),
+                            strokeWidth = markStroke
+                        )
+                    }
+                }
+                .padding(8.dp),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
+        if (caption.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = caption.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.inkSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 fun formatDuration(ms: Long): String {

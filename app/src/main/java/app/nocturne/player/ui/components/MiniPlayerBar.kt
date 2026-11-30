@@ -13,6 +13,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,16 +27,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,11 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.nocturne.player.data.model.ArtworkShape
 import app.nocturne.player.data.model.Track
 import app.nocturne.player.ui.theme.AriaPaperTheme
 
@@ -86,7 +87,7 @@ fun MiniPlayerBar(
             PaperCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("mini_player_bar")
                     .pointerInput(track.uriString) {
                         detectHorizontalDragGestures(
@@ -100,12 +101,27 @@ fun MiniPlayerBar(
                         )
                     },
                 containerColor = palette.paperElevated,
-                elevation = 6.dp,
-                cornerRadius = 10.dp,
+                elevation = 2.dp,
+                cornerRadius = 0.dp,
                 onClick = onExpand,
                 contentPadding = PaddingValues(0.dp)
             ) {
                 Column {
+                    // 2dp terracotta editorial progress rule along the top edge
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(palette.paperPressed)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedProgress)
+                                .height(2.dp)
+                                .background(palette.accent)
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -117,11 +133,12 @@ fun MiniPlayerBar(
                             customCoverUri = track.customCoverUri,
                             folderPath = track.folderPath,
                             preferFolderCover = preferFolderCover,
-                            modifier = Modifier.size(46.dp),
-                            mattePadding = 3.dp,
+                            artworkShape = ArtworkShape.PHOTO_PRINT,
+                            modifier = Modifier.size(44.dp),
+                            mattePadding = 2.dp,
                             targetSizePx = 180
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         AnimatedContent(
                             targetState = track,
                             contentKey = { it.uriString },
@@ -140,9 +157,6 @@ fun MiniPlayerBar(
                                     if (isPlaying) {
                                         AnimatedInkEqualizer(isPlaying = true)
                                     }
-                                    if (animatedTrack.isOnline) {
-                                        InkStampTag(text = "ONLINE", accented = true)
-                                    }
                                     Text(
                                         text = animatedTrack.title,
                                         style = MaterialTheme.typography.titleMedium,
@@ -157,9 +171,8 @@ fun MiniPlayerBar(
                                 Text(
                                     text = when {
                                         !errorMessage.isNullOrBlank() -> errorMessage
-                                        isBuffering && animatedTrack.isOnline -> "${animatedTrack.artist} · Buffering stream…"
-                                        animatedTrack.isOnline -> "${animatedTrack.artist} · ${animatedTrack.onlineProvider.ifBlank { animatedTrack.formatLabel }}"
-                                        else -> "${animatedTrack.artist} · ${animatedTrack.formatLabel}"
+                                        isBuffering && animatedTrack.isOnline -> "${animatedTrack.artist} · Resolving stream…"
+                                        else -> "${animatedTrack.artist} · ${animatedTrack.album.ifBlank { animatedTrack.formatLabel }}"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (!errorMessage.isNullOrBlank()) palette.danger else palette.inkSecondary,
@@ -171,15 +184,23 @@ fun MiniPlayerBar(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = onTogglePlay,
-                            modifier = Modifier.testTag("mini_player_play_pause")
+
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .background(palette.accent)
+                                .border(1.dp, palette.inkPrimary)
+                                .clickable(onClick = onTogglePlay)
+                                .testTag("mini_player_play_pause"),
+                            contentAlignment = Alignment.Center
                         ) {
                             if (isBuffering && !isPlaying) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.2.dp,
-                                    color = palette.accent
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.onAccent
                                 )
                             } else {
                                 AnimatedContent(
@@ -193,39 +214,30 @@ fun MiniPlayerBar(
                                     Icon(
                                         imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = if (playing) "Pause" else "Play",
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(26.dp)
+                                        tint = palette.onAccent,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
                         }
-                        IconButton(
-                            onClick = onNext,
-                            modifier = Modifier.testTag("mini_player_next")
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .background(palette.paperCream)
+                                .border(1.dp, palette.inkPrimary.copy(alpha = 0.78f))
+                                .clickable(onClick = onNext)
+                                .testTag("mini_player_next"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = "Next track",
                                 tint = palette.inkPrimary,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    }
-
-                    // Debossed newsprint progress hairline
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(palette.paperPressed)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedProgress)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
-                                .background(palette.accent)
-                        )
                     }
                 }
             }
